@@ -66,8 +66,8 @@ class AnalyticsService
 
         return [
             'window_days' => $days,
-            'by_event_type' => $byType,
-            'by_destination' => $byDestination,
+            'by_event_type' => (object) $byType,
+            'by_destination' => (object) $byDestination,
         ];
     }
 }

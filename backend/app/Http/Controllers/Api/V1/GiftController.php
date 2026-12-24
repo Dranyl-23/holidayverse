@@ -55,7 +55,7 @@ final class GiftController extends Controller
             'title' => $gift->title,
             'description' => $gift->description,
             'payload_type' => $gift->payload_type,
-            'payload' => $gift->payload,
+            'payload' => (object) (is_array($gift->payload) ? $gift->payload : []),
         ], $result['meta']);
     }
 }

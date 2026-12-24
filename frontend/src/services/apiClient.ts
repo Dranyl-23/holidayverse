@@ -117,8 +117,11 @@ export async function apiRequest<TData>(
     const validated = envelopeSchema.safeParse(parsedJson);
 
     if (!validated.success) {
+      if (import.meta.env.DEV) {
+        console.error(`[apiClient] Contract mismatch on ${method} ${url}:`, validated.error.issues);
+      }
       throw new ApiClientError(
-        'API response failed schema validation.',
+        'Something unexpected came back from the server. Please refresh and try again.',
         response.status,
         'CONTRACT_MISMATCH',
       );

@@ -118,7 +118,11 @@ class AdminCmsAndRbacTest extends TestCase
 
         // Super Admin: allowed everywhere
         Sanctum::actingAs($superAdmin);
-        $this->getJson('/api/v1/admin/dashboard')->assertOk();
+        $dashboardRes = $this->getJson('/api/v1/admin/dashboard')->assertOk();
+        $rawDashboard = json_decode((string) $dashboardRes->getContent(), false);
+        $this->assertIsObject($rawDashboard->data->analytics->by_event_type);
+        $this->assertIsObject($rawDashboard->data->analytics->by_destination);
+
         $this->getJson('/api/v1/admin/letters')->assertOk();
         $this->getJson('/api/v1/admin/gifts')->assertOk();
         $this->getJson('/api/v1/admin/moderation/queue')->assertOk();

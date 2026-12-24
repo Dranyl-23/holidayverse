@@ -139,8 +139,8 @@ class AdminSystemController extends Controller
             'action' => $log->action,
             'target_type' => $log->target_type,
             'target_public_id' => $log->target_public_id,
-            'before_state' => $log->before_state,
-            'after_state' => $log->after_state,
+            'before_state' => is_array($log->before_state) ? (object) $log->before_state : null,
+            'after_state' => is_array($log->after_state) ? (object) $log->after_state : null,
             'reason' => $log->reason,
             'created_at' => $log->created_at?->toIso8601String(),
         ])->all();
