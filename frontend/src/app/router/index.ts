@@ -22,6 +22,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/features/admin/AdminShellView.vue'),
     meta: { title: 'Administration — HolidayVerse 2026', requiresAdmin: true },
   },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('@/components/NotFoundView.vue'),
+    meta: { title: 'Page Not Found — HolidayVerse 2026' },
+  },
 ];
 
 export const router = createRouter({
