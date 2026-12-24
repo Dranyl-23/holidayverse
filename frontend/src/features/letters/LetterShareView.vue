@@ -10,6 +10,7 @@ import {
   MailOpen,
   RefreshCw,
 } from '@lucide/vue';
+import HvBrandMark from '@/components/ui/HvBrandMark.vue';
 import type { PublishedLetter } from '@/contracts';
 import {
   isLetterSavedLocally,
@@ -97,6 +98,7 @@ onMounted(() => {
   <main class="hv-share-page">
     <div class="hv-share-container">
       <RouterLink to="/" class="hv-back-link">
+        <HvBrandMark :size="26" />
         <ArrowLeft :size="16" aria-hidden="true" />
         <span>Visit HolidayVerse 2026 Village</span>
       </RouterLink>

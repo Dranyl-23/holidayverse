@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, Compass, Home, Sparkles } from '@lucide/vue';
 import { RouterLink, useRouter } from 'vue-router';
+import HvBrandMark from '@/components/ui/HvBrandMark.vue';
 
 const router = useRouter();
 
@@ -17,8 +18,11 @@ function goBackSafely(): void {
   <div class="hv-404-page">
     <header class="hv-404-nav">
       <RouterLink to="/" class="hv-wordmark">
-        <span class="hv-wordmark-serif">HolidayVerse</span>
-        <span class="hv-asterisk" aria-hidden="true">*</span>
+        <HvBrandMark :size="34" />
+        <span class="hv-wordmark-text">
+          <span class="hv-wordmark-serif">HolidayVerse</span>
+          <span class="hv-asterisk" aria-hidden="true">*</span>
+        </span>
       </RouterLink>
 
       <RouterLink to="/" class="hv-pill-btn hv-pill-btn--primary">
@@ -89,14 +93,20 @@ function goBackSafely(): void {
 
 .hv-wordmark {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.2rem;
+  align-items: center;
+  gap: 0.55rem;
   color: var(--hv-ink-primary);
   text-decoration: none;
 }
 
 .hv-wordmark:hover {
   text-decoration: none;
+}
+
+.hv-wordmark-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.16rem;
 }
 
 .hv-wordmark-serif {

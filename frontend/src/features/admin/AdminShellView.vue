@@ -19,6 +19,7 @@ import {
   Trash2,
 } from '@lucide/vue';
 import { RouterLink } from 'vue-router';
+import HvBrandMark from '@/components/ui/HvBrandMark.vue';
 import HvSelect, { type SelectOption } from '@/components/ui/HvSelect.vue';
 import type { WorldConfig } from '@/contracts';
 import type {
@@ -496,7 +497,10 @@ onMounted(() => {
     <!-- Protected Sign-In Screen -->
     <main v-else-if="!currentUser" class="hv-admin-center">
       <form class="hv-login-card" @submit.prevent="onSignIn">
-        <span class="hv-kicker">PROTECTED ADMIN WORKSPACE</span>
+        <div class="hv-login-brand">
+          <HvBrandMark :size="40" />
+          <span class="hv-kicker">PROTECTED ADMIN WORKSPACE</span>
+        </div>
         <h1>HolidayVerse Administration</h1>
         <p class="hv-login-desc">
           Sign in with your team account to curate letters, manage seasonal gifts, review community
@@ -554,6 +558,7 @@ onMounted(() => {
     <div v-else class="hv-cms-shell">
       <header class="hv-cms-header">
         <div class="hv-cms-brand">
+          <HvBrandMark :size="32" />
           <span class="hv-wordmark-serif">HolidayVerse</span>
           <span class="hv-role-pill">{{ roleLabel }}</span>
         </div>
@@ -1162,6 +1167,12 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
+}
+
+.hv-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .hv-kicker {

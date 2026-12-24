@@ -20,6 +20,7 @@ import {
 import { QUALITY_PRESETS, type DestinationId, type QualityPreset } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
 import HeroSculpture3D from '@/components/HeroSculpture3D.vue';
+import HvBrandMark from '@/components/ui/HvBrandMark.vue';
 import VillageWorldViewport from '@/components/VillageWorldViewport.vue';
 import Fallback2DVillageView from '@/features/fallback2d/Fallback2DVillageView.vue';
 
@@ -101,8 +102,11 @@ onMounted(() => {
     <header class="hv-nav-wrap">
       <nav class="hv-nav" aria-label="Primary navigation">
         <a href="#top" class="hv-wordmark">
-          <span class="hv-wordmark-serif">HolidayVerse</span>
-          <span class="hv-asterisk" aria-hidden="true">*</span>
+          <HvBrandMark :size="34" />
+          <span class="hv-wordmark-text">
+            <span class="hv-wordmark-serif">HolidayVerse</span>
+            <span class="hv-asterisk" aria-hidden="true">*</span>
+          </span>
         </a>
 
         <div class="hv-nav-links">
@@ -413,8 +417,11 @@ onMounted(() => {
 
     <footer class="hv-footer">
       <div class="hv-footer-brand">
-        <span class="hv-wordmark-serif">HolidayVerse 2026</span>
-        <span class="hv-asterisk" aria-hidden="true">*</span>
+        <HvBrandMark :size="28" />
+        <span class="hv-wordmark-text">
+          <span class="hv-wordmark-serif">HolidayVerse 2026</span>
+          <span class="hv-asterisk" aria-hidden="true">*</span>
+        </span>
       </div>
       <p class="hv-footer-note">
         Made with warmth for the 2026 Christmas &amp; New Year Season · Philippine Time
@@ -453,14 +460,20 @@ onMounted(() => {
 
 .hv-wordmark {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.2rem;
+  align-items: center;
+  gap: 0.55rem;
   color: var(--hv-ink-primary);
   text-decoration: none;
 }
 
 .hv-wordmark:hover {
   text-decoration: none;
+}
+
+.hv-wordmark-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.16rem;
 }
 
 .hv-wordmark-serif {
@@ -1153,8 +1166,8 @@ onMounted(() => {
 
 .hv-footer-brand {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.2rem;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .hv-footer-note {
