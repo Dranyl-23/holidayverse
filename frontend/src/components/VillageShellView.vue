@@ -19,6 +19,7 @@ import {
 } from '@lucide/vue';
 import { QUALITY_PRESETS, type DestinationId, type QualityPreset } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
+import HeroSculpture3D from '@/components/HeroSculpture3D.vue';
 import VillageWorldViewport from '@/components/VillageWorldViewport.vue';
 import Fallback2DVillageView from '@/features/fallback2d/Fallback2DVillageView.vue';
 
@@ -102,7 +103,7 @@ onMounted(() => {
         <div class="hv-hero-copy">
           <span class="hv-eyebrow">
             <Sparkles :size="14" aria-hidden="true" />
-            <span>Phase 5 Live · All 8 Village Destinations Open</span>
+            <span>HolidayVerse · 2026 Winter Edition</span>
           </span>
 
           <h1 id="hero-heading" class="hv-hero-title">
@@ -127,67 +128,12 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Tactile Vermilion & Frosted Glass Sculptural Emblem (3D Canvas enters here in Phase 2) -->
-        <div class="hv-hero-visual" aria-hidden="true">
-          <div class="hv-emblem-stage">
-            <div class="hv-glass-ribbon hv-glass-ribbon--back" />
-            <svg class="hv-star-emblem" viewBox="0 0 240 240" fill="none">
-              <defs>
-                <linearGradient id="vermilionGloss" x1="20%" y1="10%" x2="85%" y2="90%">
-                  <stop offset="0%" stop-color="#ff7448" />
-                  <stop offset="48%" stop-color="#ff4310" />
-                  <stop offset="100%" stop-color="#c92900" />
-                </linearGradient>
-                <linearGradient id="glassHighlight" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.65" />
-                  <stop offset="55%" stop-color="#ffffff" stop-opacity="0.08" />
-                  <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
-                </linearGradient>
-              </defs>
-              <!-- Sculptural split holiday asterisk / north-star mark -->
-              <g>
-                <rect
-                  x="98"
-                  y="18"
-                  width="44"
-                  height="204"
-                  rx="22"
-                  fill="url(#vermilionGloss)"
-                />
-                <rect
-                  x="98"
-                  y="18"
-                  width="44"
-                  height="204"
-                  rx="22"
-                  fill="url(#vermilionGloss)"
-                  transform="rotate(60 120 120)"
-                />
-                <rect
-                  x="98"
-                  y="18"
-                  width="44"
-                  height="204"
-                  rx="22"
-                  fill="url(#vermilionGloss)"
-                  transform="rotate(120 120 120)"
-                />
-                <circle cx="120" cy="120" r="24" fill="#f8f5f1" />
-                <rect
-                  x="104"
-                  y="24"
-                  width="14"
-                  height="86"
-                  rx="7"
-                  fill="url(#glassHighlight)"
-                />
-              </g>
-            </svg>
-            <div class="hv-glass-card-float">
-              <span class="hv-float-dot" />
-              <span>All 8 Christmas &amp; New Year Destinations Live</span>
-            </div>
-          </div>
+        <!-- Animated Studio-Lit 3D Sculptural Hero Emblem -->
+        <div class="hv-hero-visual">
+          <HeroSculpture3D
+            :reduced-motion="worldStore.reducedMotion"
+            :webgl-supported="worldStore.webgl.supported"
+          />
         </div>
       </section>
 
@@ -365,8 +311,8 @@ onMounted(() => {
         <div class="hv-section-intro">
           <h2 id="destinations-heading" class="hv-section-title">Eight Village Destinations</h2>
           <p class="hv-section-lead">
-            Loaded live from Laravel. Every landmark has a deliberate emotional purpose and is now
-            open across both the 3D village and accessible 2D map.
+            Every landmark across the village holds a distinct seasonal experience — walk there in
+            3D or visit directly from the accessible 2D map.
           </p>
         </div>
 
@@ -446,7 +392,7 @@ onMounted(() => {
         <span class="hv-asterisk" aria-hidden="true">*</span>
       </div>
       <p class="hv-footer-note">
-        Vue 3 · TypeScript · Three.js · GSAP · Rapier 3D · Laravel · MySQL · Asia/Manila (UTC+8)
+        Crafted for the 2026 Christmas &amp; New Year Season · Philippine Time (UTC+8)
       </p>
     </footer>
   </div>
@@ -650,65 +596,11 @@ onMounted(() => {
   padding-top: var(--hv-space-2);
 }
 
-/* Sculptural 3D-inspired Emblem Stage */
+/* Animated 3D Hero Sculpture Stage */
 .hv-hero-visual {
   display: flex;
   justify-content: center;
-}
-
-.hv-emblem-stage {
-  position: relative;
-  width: min(360px, 100%);
-  aspect-ratio: 1 / 1;
-  display: grid;
-  place-items: center;
-}
-
-.hv-glass-ribbon {
-  position: absolute;
-  inset: 12% 8%;
-  border-radius: 42% 58% 60% 40% / 44% 42% 58% 56%;
-  background: radial-gradient(
-    circle at 30% 25%,
-    rgba(255, 255, 255, 0.9),
-    rgba(0, 96, 52, 0.08) 65%,
-    rgba(255, 67, 16, 0.07) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: var(--hv-shadow-elevated);
-}
-
-.hv-star-emblem {
-  position: relative;
-  width: 72%;
-  height: 72%;
-  filter: drop-shadow(0 22px 34px rgba(255, 67, 16, 0.28));
-}
-
-.hv-glass-card-float {
-  position: absolute;
-  bottom: 4%;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--hv-radius-pill);
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--hv-border-light);
-  box-shadow: var(--hv-shadow-card);
-  font-size: var(--hv-text-xs);
-  font-weight: 600;
-  color: var(--hv-ink-primary);
-}
-
-.hv-float-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--hv-brand-emerald-bright);
 }
 
 /* Fallback Banner */
