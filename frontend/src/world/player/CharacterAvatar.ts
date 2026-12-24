@@ -23,7 +23,11 @@ export class CharacterAvatar {
   private readonly handLanternLight: THREE.PointLight;
 
   private animClock = 0;
+  private stridePhase = 0;
+  private strideBlend = 0;
   private nextBlinkAt = 2.8;
+
+  private readonly legBaseY = 0.64;
 
   constructor() {
     this.root.name = 'PlayerAvatar';
@@ -113,15 +117,19 @@ export class CharacterAvatar {
       new THREE.MeshStandardMaterial({ color: 0x2c1e16, roughness: 0.82 }),
     );
 
-    // Sculpted legs + rounded leather winter boots with shearling cuffs
-    const legGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.105, 0.34, 8, 14));
-    const cuffGeo = this.tracker.trackGeometry(new THREE.TorusGeometry(0.115, 0.038, 10, 18));
-    const bootUpperGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.11, 0.125, 0.18, 14));
-    const bootToeGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.09, 0.11, 6, 12));
+    // Sculpted legs + rounded leather winter boots with flat soles aligned strictly at y = 0.0
+    const legGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.102, 0.34, 8, 14));
+    const cuffGeo = this.tracker.trackGeometry(new THREE.TorusGeometry(0.112, 0.036, 10, 18));
+    const bootUpperGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.108, 0.12, 0.16, 14));
+    const bootToeGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.082, 0.105, 6, 12));
+    const bootSoleGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.106, 0.112, 0.032, 12));
+    const soleMat = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({ color: 0x22150e, roughness: 0.9 }),
+    );
 
     const makeLeg = (x: number): THREE.Group => {
       const pivot = new THREE.Group();
-      pivot.position.set(x, 0.62, 0);
+      pivot.position.set(x, this.legBaseY, 0);
 
       const leg = new THREE.Mesh(legGeo, evergreenMat);
       leg.position.y = -0.22;
@@ -132,15 +140,19 @@ export class CharacterAvatar {
       cuff.position.y = -0.41;
 
       const bootUpper = new THREE.Mesh(bootUpperGeo, bootMat);
-      bootUpper.position.y = -0.51;
+      bootUpper.position.y = -0.52;
       bootUpper.castShadow = true;
 
       const bootToe = new THREE.Mesh(bootToeGeo, bootMat);
       bootToe.rotation.x = Math.PI / 2;
-      bootToe.position.set(0, -0.55, 0.08);
+      bootToe.position.set(0, -0.556, 0.075);
       bootToe.castShadow = true;
 
-      pivot.add(leg, cuff, bootUpper, bootToe);
+      const bootSole = new THREE.Mesh(bootSoleGeo, soleMat);
+      bootSole.position.set(0, -0.624, 0.025);
+      bootSole.scale.set(1, 1, 1.32);
+
+      pivot.add(leg, cuff, bootUpper, bootToe, bootSole);
       return pivot;
     };
 
@@ -400,12 +412,26 @@ export class CharacterAvatar {
   }
 
   updateAnimation(dt: number, state: PlayerAnimationState, reducedMotion: boolean): void {
+    const smooth = 1 - Math.exp(-12 * Math.min(dt, 0.05));
+
     if (reducedMotion) {
-      this.leftLeg.rotation.x = 0;
-      this.rightLeg.rotation.x = 0;
-      this.leftArm.rotation.x = -0.18;
-      this.rightArm.rotation.x = state === 'interact' ? -0.6 : 0;
-      this.bodyPivot.position.y = 0;
+      if (state === 'sit') {
+        this.leftLeg.rotation.x = -1.42;
+        this.rightLeg.rotation.x = -1.42;
+        this.leftLeg.position.y = this.legBaseY;
+        this.rightLeg.position.y = this.legBaseY;
+        this.leftArm.rotation.x = -0.42;
+        this.rightArm.rotation.x = -0.34;
+        this.bodyPivot.position.y = 0.02;
+      } else {
+        this.leftLeg.rotation.x = 0;
+        this.rightLeg.rotation.x = 0;
+        this.leftLeg.position.y = this.legBaseY;
+        this.rightLeg.position.y = this.legBaseY;
+        this.leftArm.rotation.x = -0.18;
+        this.rightArm.rotation.x = state === 'interact' ? -0.6 : 0;
+        this.bodyPivot.position.y = 0;
+      }
       this.headGroup.rotation.set(0, 0, 0);
       this.leftEyeGroup.scale.y = 1;
       this.rightEyeGroup.scale.y = 1;
@@ -432,38 +458,83 @@ export class CharacterAvatar {
       }
     }
 
-    if (state === 'walk' || state === 'run') {
-      const freq = state === 'run' ? 11.5 : 7.8;
-      const swing = state === 'run' ? 0.65 : 0.42;
-      const phase = this.animClock * freq;
+    if (state === 'sit') {
+      this.strideBlend += (0 - this.strideBlend) * smooth;
+      this.leftLeg.rotation.x += (-1.42 - this.leftLeg.rotation.x) * smooth;
+      this.rightLeg.rotation.x += (-1.42 - this.rightLeg.rotation.x) * smooth;
+      this.leftLeg.position.y += (this.legBaseY - this.leftLeg.position.y) * smooth;
+      this.rightLeg.position.y += (this.legBaseY - this.rightLeg.position.y) * smooth;
+      this.leftArm.rotation.x += (-0.42 - this.leftArm.rotation.x) * smooth;
+      this.rightArm.rotation.x += (-0.34 - this.rightArm.rotation.x) * smooth;
+      const seatBob = 0.02 + Math.sin(this.animClock * 1.9) * 0.008;
+      this.bodyPivot.position.y += (seatBob - this.bodyPivot.position.y) * smooth;
+      this.scarfTail.rotation.x += (0.06 + Math.sin(this.animClock * 1.4) * 0.04 - this.scarfTail.rotation.x) * smooth;
+      this.headGroup.rotation.y += (Math.sin(this.animClock * 0.65) * 0.14 - this.headGroup.rotation.y) * smooth;
+      this.headGroup.rotation.z += (Math.sin(this.animClock * 0.5) * 0.03 - this.headGroup.rotation.z) * smooth;
+      this.headGroup.rotation.x += (-0.06 + Math.sin(this.animClock * 0.9) * 0.02 - this.headGroup.rotation.x) * smooth;
+      return;
+    }
 
-      this.leftLeg.rotation.x = Math.sin(phase) * swing;
-      this.rightLeg.rotation.x = -Math.sin(phase) * swing;
-      // Keep lantern hand slightly steadier while striding
-      this.leftArm.rotation.x = -0.22 - Math.sin(phase) * swing * 0.42;
-      this.rightArm.rotation.x = Math.sin(phase) * swing * 0.85;
-      this.bodyPivot.position.y = Math.abs(Math.sin(phase)) * (state === 'run' ? 0.075 : 0.042);
-      this.scarfTail.rotation.x = 0.28 + Math.sin(phase * 0.5) * 0.14;
-      this.headGroup.rotation.y = Math.sin(phase) * 0.04;
-      this.headGroup.rotation.z = Math.sin(phase) * 0.025;
-      this.headGroup.rotation.x = 0.04;
+    const isMoving = state === 'walk' || state === 'run';
+    const targetBlend = isMoving ? 1 : 0;
+    this.strideBlend += (targetBlend - this.strideBlend) * smooth;
+
+    if (isMoving || this.strideBlend > 0.015) {
+      const freq = state === 'run' ? 10.6 : 7.4;
+      const swing = state === 'run' ? 0.58 : 0.42;
+      this.stridePhase += dt * freq;
+
+      const s = Math.sin(this.stridePhase);
+      // Negative rotation.x swings the leg forward (+Z); lift the forward-swinging foot cleanly above cobblestones
+      const leftTargetRot = -s * swing * this.strideBlend;
+      const rightTargetRot = s * swing * this.strideBlend;
+      const liftAmp = state === 'run' ? 0.075 : 0.052;
+      const leftLift = Math.max(0, s) * liftAmp * this.strideBlend;
+      const rightLift = Math.max(0, -s) * liftAmp * this.strideBlend;
+
+      this.leftLeg.rotation.x += (leftTargetRot - this.leftLeg.rotation.x) * smooth;
+      this.rightLeg.rotation.x += (rightTargetRot - this.rightLeg.rotation.x) * smooth;
+      this.leftLeg.position.y += (this.legBaseY + leftLift - this.leftLeg.position.y) * smooth;
+      this.rightLeg.position.y += (this.legBaseY + rightLift - this.rightLeg.position.y) * smooth;
+
+      // Natural contralateral arm swing (lantern hand kept gently steadier)
+      const leftArmTarget = -0.2 + s * swing * 0.36 * this.strideBlend;
+      const rightArmTarget = -s * swing * 0.78 * this.strideBlend;
+      this.leftArm.rotation.x += (leftArmTarget - this.leftArm.rotation.x) * smooth;
+      this.rightArm.rotation.x += (rightArmTarget - this.rightArm.rotation.x) * smooth;
+
+      // C-infinity smooth stride bob (zero V-cusp snap at step crossings)
+      const bobAmp = state === 'run' ? 0.058 : 0.032;
+      const smoothBob = ((1 - Math.cos(this.stridePhase * 2)) * 0.5) * bobAmp * this.strideBlend;
+      this.bodyPivot.position.y += (smoothBob - this.bodyPivot.position.y) * smooth;
+
+      this.scarfTail.rotation.x +=
+        (0.24 * this.strideBlend + Math.sin(this.stridePhase) * 0.12 * this.strideBlend - this.scarfTail.rotation.x) *
+        smooth;
+      this.headGroup.rotation.y += (s * 0.035 * this.strideBlend - this.headGroup.rotation.y) * smooth;
+      this.headGroup.rotation.z += (s * 0.02 * this.strideBlend - this.headGroup.rotation.z) * smooth;
+      this.headGroup.rotation.x += (0.03 * this.strideBlend - this.headGroup.rotation.x) * smooth;
     } else if (state === 'interact') {
-      this.leftLeg.rotation.x *= 0.85;
-      this.rightLeg.rotation.x *= 0.85;
-      this.leftArm.rotation.x = -0.22;
-      this.rightArm.rotation.x = -0.85 + Math.sin(this.animClock * 4.5) * 0.14;
-      this.bodyPivot.position.y = Math.sin(this.animClock * 2.2) * 0.015;
+      this.leftLeg.rotation.x += (0 - this.leftLeg.rotation.x) * smooth;
+      this.rightLeg.rotation.x += (0 - this.rightLeg.rotation.x) * smooth;
+      this.leftLeg.position.y += (this.legBaseY - this.leftLeg.position.y) * smooth;
+      this.rightLeg.position.y += (this.legBaseY - this.rightLeg.position.y) * smooth;
+      this.leftArm.rotation.x += (-0.22 - this.leftArm.rotation.x) * smooth;
+      this.rightArm.rotation.x += (-0.82 + Math.sin(this.animClock * 4.5) * 0.12 - this.rightArm.rotation.x) * smooth;
+      this.bodyPivot.position.y += (Math.sin(this.animClock * 2.2) * 0.012 - this.bodyPivot.position.y) * smooth;
       this.headGroup.rotation.set(-0.04, 0, Math.sin(this.animClock * 2.1) * 0.03);
     } else {
-      this.leftLeg.rotation.x *= 0.82;
-      this.rightLeg.rotation.x *= 0.82;
-      this.leftArm.rotation.x += (-0.18 - this.leftArm.rotation.x) * 0.18;
-      this.rightArm.rotation.x *= 0.82;
-      this.bodyPivot.position.y = Math.sin(this.animClock * 2.2) * 0.016;
-      this.scarfTail.rotation.x = 0.08 + Math.sin(this.animClock * 1.6) * 0.05;
-      this.headGroup.rotation.y = Math.sin(this.animClock * 0.75) * 0.08;
-      this.headGroup.rotation.z = Math.sin(this.animClock * 0.55) * 0.025;
-      this.headGroup.rotation.x = Math.sin(this.animClock * 1.1) * 0.02;
+      this.leftLeg.rotation.x += (0 - this.leftLeg.rotation.x) * smooth;
+      this.rightLeg.rotation.x += (0 - this.rightLeg.rotation.x) * smooth;
+      this.leftLeg.position.y += (this.legBaseY - this.leftLeg.position.y) * smooth;
+      this.rightLeg.position.y += (this.legBaseY - this.rightLeg.position.y) * smooth;
+      this.leftArm.rotation.x += (-0.18 - this.leftArm.rotation.x) * smooth;
+      this.rightArm.rotation.x += (0 - this.rightArm.rotation.x) * smooth;
+      this.bodyPivot.position.y += (Math.sin(this.animClock * 2.1) * 0.012 - this.bodyPivot.position.y) * smooth;
+      this.scarfTail.rotation.x += (0.08 + Math.sin(this.animClock * 1.6) * 0.045 - this.scarfTail.rotation.x) * smooth;
+      this.headGroup.rotation.y += (Math.sin(this.animClock * 0.75) * 0.08 - this.headGroup.rotation.y) * smooth;
+      this.headGroup.rotation.z += (Math.sin(this.animClock * 0.55) * 0.025 - this.headGroup.rotation.z) * smooth;
+      this.headGroup.rotation.x += (Math.sin(this.animClock * 1.1) * 0.02 - this.headGroup.rotation.x) * smooth;
     }
   }
 

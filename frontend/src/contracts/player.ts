@@ -9,7 +9,7 @@ export interface PlayerInputState {
   pausePressed: boolean;
 }
 
-export type PlayerAnimationState = 'idle' | 'walk' | 'run' | 'interact';
+export type PlayerAnimationState = 'idle' | 'walk' | 'run' | 'interact' | 'sit';
 
 export type CameraMode = 'follow' | 'transition' | 'focus' | 'cinematic';
 

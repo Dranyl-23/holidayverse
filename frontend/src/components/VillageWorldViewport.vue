@@ -71,6 +71,7 @@ const showTelemetry = ref(false);
 const showTouchControls = ref(false);
 const telemetry = ref<WorldTelemetry | null>(null);
 const activePrompt = ref<ActiveInteractionPrompt | null>(null);
+const seatedBenchLabel = ref<string | null>(null);
 const activeInspectionCard = ref<ActiveInspectionCard | null>(null);
 const activeSceneId = ref<DestinationId>('christmas-village');
 const isLetterReaderOpen = ref(false);
@@ -154,6 +155,9 @@ async function mountWorld(): Promise<void> {
         onDestinationExperienceClosed: () => {
           activeDestinationExperience.value = null;
           closeDestinationCallback = null;
+        },
+        onSeatedChanged: (seated, label) => {
+          seatedBenchLabel.value = seated ? (label ?? 'Plaza Bench') : null;
         },
         onPauseRequested: () => {
           if (activeDestinationExperience.value !== null) {
@@ -250,6 +254,10 @@ function onTriggerInteract(): void {
 
 function onTriggerJump(): void {
   worldManager?.triggerJump();
+}
+
+function onStandUp(): void {
+  worldManager?.standUpFromBench();
 }
 
 function onCloseInspectionCard(): void {
@@ -470,10 +478,31 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- Seated Bench Stand-Up Prompt -->
+    <div
+      v-if="
+        seatedBenchLabel &&
+          !isLoading &&
+          !isSettingsOpen &&
+          !activeInspectionCard &&
+          !isLetterReaderOpen &&
+          !activeDestinationExperience
+      "
+      class="hv-seated-pill"
+      role="status"
+      aria-live="polite"
+    >
+      <span>Resting on {{ seatedBenchLabel }} · Drag to look around</span>
+      <button type="button" class="hv-stand-btn" @click="onStandUp">
+        Stand Up (E / WASD)
+      </button>
+    </div>
+
     <!-- Contextual Proximity Interaction Prompt -->
     <InteractionPromptHud
       v-if="
-        !isLoading &&
+        !seatedBenchLabel &&
+          !isLoading &&
           !isSettingsOpen &&
           !activeInspectionCard &&
           !isLetterReaderOpen &&
@@ -831,6 +860,39 @@ onBeforeUnmount(() => {
   opacity: 0;
   transform: translateY(-8px);
   pointer-events: none;
+}
+
+.hv-seated-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 5.2rem;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  padding: 0.5rem 0.65rem 0.5rem 1.15rem;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(3, 40, 23, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(12px);
+  color: var(--hv-ink-on-dark);
+  font-size: 0.8rem;
+  font-weight: 500;
+  max-width: calc(100% - 2rem);
+}
+
+.hv-stand-btn {
+  min-height: 34px;
+  padding: 0.25rem 0.9rem;
+  border-radius: var(--hv-radius-pill);
+  border: none;
+  background: var(--hv-accent-vermilion);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
 }
 
 .hv-hud-dot {

@@ -22,7 +22,42 @@ export interface VillageColliderProxy {
   readonly rotationY?: number;
 }
 
+export interface PlazaBenchSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly position: Vector3Like;
+  readonly rotationY: number;
+  readonly seatPosition: Vector3Like;
+  readonly standPosition: Vector3Like;
+}
+
 export const VILLAGE_BOUNDS_HALF_EXTENT = 44;
+
+const BENCH_RADIUS = 8.2;
+const BENCH_ANGLES: ReadonlyArray<{ id: string; label: string; angle: number }> = [
+  { id: 'bench-se', label: 'South-East Plaza Bench', angle: Math.PI * 0.25 },
+  { id: 'bench-sw', label: 'South-West Plaza Bench', angle: Math.PI * 0.75 },
+  { id: 'bench-nw', label: 'North-West Plaza Bench', angle: Math.PI * 1.25 },
+  { id: 'bench-ne', label: 'North-East Plaza Bench', angle: Math.PI * 1.75 },
+];
+
+export const PLAZA_BENCHES: readonly PlazaBenchSpec[] = BENCH_ANGLES.map(({ id, label, angle }) => {
+  const cx = Math.cos(angle) * BENCH_RADIUS;
+  const cz = Math.sin(angle) * BENCH_RADIUS;
+  // Forward unit vector facing inward toward the Central Christmas Tree
+  const fx = -Math.cos(angle);
+  const fz = -Math.sin(angle);
+  const rotationY = Math.atan2(fx, fz);
+
+  return {
+    id,
+    label,
+    position: { x: cx, y: 0.015, z: cz },
+    rotationY,
+    seatPosition: { x: cx + fx * 0.17, y: 0.015, z: cz + fz * 0.17 },
+    standPosition: { x: cx + fx * 1.18, y: 0, z: cz + fz * 1.18 },
+  };
+});
 
 export const VILLAGE_LANDMARKS: readonly VillageLandmarkSpec[] = [
   {
@@ -140,6 +175,14 @@ export const VILLAGE_COLLIDER_PROXIES: readonly VillageColliderProxy[] = [
     position: { x: 0, y: 2.0, z: 0 },
     halfExtents: { x: 2.4, y: 2.0, z: 2.4 },
   },
+  // Cozy plaza benches (match visual timber benches so avatar walks around or sits cleanly)
+  ...PLAZA_BENCHES.map((bench) => ({
+    id: `collider-${bench.id}`,
+    shape: 'cuboid' as const,
+    position: { x: bench.position.x, y: 0.5, z: bench.position.z },
+    halfExtents: { x: 1.05, y: 0.5, z: 0.34 },
+    rotationY: bench.rotationY,
+  })),
   // Landmark building footprints
   {
     id: 'collider-letter-house',

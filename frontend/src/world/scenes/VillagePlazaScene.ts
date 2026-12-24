@@ -4,10 +4,13 @@ import type { AssetManager } from '@/world/core/AssetManager';
 import { ResourceTracker } from '@/world/core/ResourceTracker';
 import type { SceneMountContext, WorldScene } from '@/world/core/SceneManager';
 import {
+  createSignboardTexture,
   createVillageTexturePack,
   type ProceduralTexturePack,
+  type SignboardLabelSpec,
 } from '@/world/environment/proceduralTextures';
 import {
+  PLAZA_BENCHES,
   VILLAGE_BOUNDS_HALF_EXTENT,
   VILLAGE_LANDMARKS,
   getLandmarkById,
@@ -450,8 +453,8 @@ export class VillagePlazaScene implements WorldScene {
           (Math.sin(x * 0.16 - z * 0.12) * 0.5 + 0.5) * 2.4;
         pos.setY(i, t * t * (2.6 + ridge));
       } else {
-        // Subtle 2cm micro-undulation outside stone plaza so snow catches moonlight naturally
-        const micro = dist > 13.5 ? Math.sin(x * 0.35) * Math.cos(z * 0.35) * 0.03 : 0;
+        // Subtle snow micro-undulation kept <= 0 so boot soles never sink beneath snow patches
+        const micro = dist > 13.5 ? -Math.abs(Math.sin(x * 0.35) * Math.cos(z * 0.35)) * 0.025 : 0;
         pos.setY(i, micro);
       }
     }
@@ -462,34 +465,34 @@ export class VillagePlazaScene implements WorldScene {
     ground.name = 'SnowGround';
     this.root.add(ground);
 
-    // Central circular cobblestone plaza apron + sculpted stone curb rim
+    // Central circular cobblestone plaza apron sitting flush with physics ground (top surface Y = +0.015)
     const plazaRingGeo = this.tracker.trackGeometry(
       new THREE.CylinderGeometry(11.5, 11.75, 0.14, 56),
     );
     const plazaRing = new THREE.Mesh(plazaRingGeo, palette.cobble);
-    plazaRing.position.y = 0.05;
+    plazaRing.position.y = -0.055;
     plazaRing.receiveShadow = true;
     this.root.add(plazaRing);
 
     const plazaCurb = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.TorusGeometry(11.62, 0.19, 10, 64)),
+      this.tracker.trackGeometry(new THREE.TorusGeometry(11.62, 0.14, 10, 64)),
       palette.stone,
     );
     plazaCurb.rotation.x = Math.PI / 2;
-    plazaCurb.position.y = 0.09;
+    plazaCurb.position.y = -0.04;
     plazaCurb.receiveShadow = true;
     this.root.add(plazaCurb);
 
-    // Decorative inner brass-and-stone compass inlay ring around the Christmas tree
+    // Decorative inner brass-and-stone compass inlay ring flush with cobblestones
     const innerRing = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.TorusGeometry(6.8, 0.08, 8, 56)),
+      this.tracker.trackGeometry(new THREE.TorusGeometry(6.8, 0.055, 8, 56)),
       palette.brass,
     );
     innerRing.rotation.x = Math.PI / 2;
-    innerRing.position.y = 0.11;
+    innerRing.position.y = -0.005;
     this.root.add(innerRing);
 
-    // Radial cobblestone avenues with raised stone curb edgings connecting all 7 outer landmarks
+    // Radial cobblestone avenues sitting flush (top surface Y = +0.013) so feet never clip into paving
     for (const landmark of VILLAGE_LANDMARKS) {
       if (landmark.id === 'christmas-village') continue;
 
@@ -500,7 +503,7 @@ export class VillagePlazaScene implements WorldScene {
       const pathLen = Math.max(2, dist - 7.5);
 
       const pathGroup = new THREE.Group();
-      pathGroup.position.set(dx * 0.56, 0.045, dz * 0.56);
+      pathGroup.position.set(dx * 0.56, -0.032, dz * 0.56);
       pathGroup.rotation.y = angle;
 
       const path = new THREE.Mesh(
@@ -510,10 +513,10 @@ export class VillagePlazaScene implements WorldScene {
       path.receiveShadow = true;
       pathGroup.add(path);
 
-      const curbGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.22, 0.14, pathLen));
+      const curbGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.22, 0.11, pathLen));
       for (const side of [-1.46, 1.46]) {
         const curb = new THREE.Mesh(curbGeo, palette.stone);
-        curb.position.set(side, 0.03, 0);
+        curb.position.set(side, 0.015, 0);
         curb.receiveShadow = true;
         pathGroup.add(curb);
       }
@@ -729,16 +732,16 @@ export class VillagePlazaScene implements WorldScene {
   private buildPlazaBenchesAndSignposts(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
   ): void {
-    // 4 Cozy alpine timber & wrought-iron park benches around the cobblestone plaza
-    const benchAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+    // 4 Cozy interactive alpine timber & wrought-iron park benches aligned with PLAZA_BENCHES topology
     const seatGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(2.1, 0.12, 0.62));
     const backGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(2.1, 0.44, 0.1));
     const legGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.12, 0.48, 0.56));
 
-    for (const ang of benchAngles) {
+    for (const benchSpec of PLAZA_BENCHES) {
       const bench = new THREE.Group();
-      bench.position.set(Math.cos(ang) * 8.2, 0.12, Math.sin(ang) * 8.2);
-      bench.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang));
+      bench.name = benchSpec.id;
+      bench.position.set(benchSpec.position.x, benchSpec.position.y, benchSpec.position.z);
+      bench.rotation.y = benchSpec.rotationY;
 
       const seat = new THREE.Mesh(seatGeo, palette.warmTimber);
       seat.position.y = 0.48;
@@ -758,47 +761,198 @@ export class VillagePlazaScene implements WorldScene {
       this.root.add(bench);
     }
 
-    // 4 Wooden wayfinding signposts placed neatly beside walkways (never blocking spawn vista!)
+    // 4 Painted directional wayfinding signposts with readable double-sided navigation slats
     const postGroup = new THREE.Group();
     postGroup.name = 'PlazaSignposts';
 
-    const positions: Array<[number, number, number]> = [
-      [-3.3, -10.0, 0.18],
-      [9.8, -3.4, -Math.PI * 0.35],
-      [-9.8, -3.4, Math.PI * 0.35],
-      [3.3, 10.0, -0.32],
+    interface SlatConfig {
+      y: number;
+      xOffset: number;
+      rotY: number;
+      front: SignboardLabelSpec;
+      back: SignboardLabelSpec;
+    }
+
+    const signpostSpecs: ReadonlyArray<{
+      x: number;
+      z: number;
+      rotY: number;
+      slats: readonly SlatConfig[];
+    }> = [
+      // North Signpost (beside Letter House avenue)
+      {
+        x: -3.3,
+        z: -10.0,
+        rotY: 0.18,
+        slats: [
+          {
+            y: 2.52,
+            xOffset: 0,
+            rotY: 0,
+            front: { text: 'Letter House', arrow: 'up', variant: 'cream' },
+            back: { text: 'Central Plaza', arrow: 'up', variant: 'cream' },
+          },
+          {
+            y: 2.02,
+            xOffset: 0.98,
+            rotY: 0.06,
+            front: { text: 'Observatory', arrow: 'right', variant: 'evergreen' },
+            back: { text: 'Observatory', arrow: 'left', variant: 'evergreen' },
+          },
+          {
+            y: 1.56,
+            xOffset: -0.98,
+            rotY: -0.06,
+            front: { text: 'Cozy Cabin', arrow: 'left', variant: 'cream' },
+            back: { text: 'Cozy Cabin', arrow: 'right', variant: 'cream' },
+          },
+        ],
+      },
+      // East Signpost (facing plaza toward Gift Workshop)
+      {
+        x: 9.8,
+        z: -3.4,
+        rotY: -Math.PI * 0.45,
+        slats: [
+          {
+            y: 2.52,
+            xOffset: 0,
+            rotY: 0,
+            front: { text: 'Gift Workshop', arrow: 'up', variant: 'cream' },
+            back: { text: 'Central Plaza', arrow: 'up', variant: 'cream' },
+          },
+          {
+            y: 2.02,
+            xOffset: -0.98,
+            rotY: -0.06,
+            front: { text: 'Observatory', arrow: 'left', variant: 'evergreen' },
+            back: { text: 'Observatory', arrow: 'right', variant: 'evergreen' },
+          },
+          {
+            y: 1.56,
+            xOffset: 0.98,
+            rotY: 0.06,
+            front: { text: 'Kindness Sq', arrow: 'right', variant: 'cream' },
+            back: { text: 'Kindness Sq', arrow: 'left', variant: 'cream' },
+          },
+        ],
+      },
+      // West Signpost (facing plaza toward Cozy Cabin)
+      {
+        x: -9.8,
+        z: -3.4,
+        rotY: Math.PI * 0.45,
+        slats: [
+          {
+            y: 2.52,
+            xOffset: 0,
+            rotY: 0,
+            front: { text: 'Cozy Cabin', arrow: 'up', variant: 'cream' },
+            back: { text: 'Central Plaza', arrow: 'up', variant: 'cream' },
+          },
+          {
+            y: 2.02,
+            xOffset: 0.98,
+            rotY: 0.06,
+            front: { text: 'Letter House', arrow: 'right', variant: 'evergreen' },
+            back: { text: 'Letter House', arrow: 'left', variant: 'evergreen' },
+          },
+          {
+            y: 1.56,
+            xOffset: -0.98,
+            rotY: -0.06,
+            front: { text: 'Wishing Garden', arrow: 'left', variant: 'cream' },
+            back: { text: 'Wishing Garden', arrow: 'right', variant: 'cream' },
+          },
+        ],
+      },
+      // South Signpost (beside spawn plaza entrance)
+      {
+        x: 3.3,
+        z: 10.0,
+        rotY: -0.26,
+        slats: [
+          {
+            y: 2.52,
+            xOffset: 0,
+            rotY: 0,
+            front: { text: 'Letter House', arrow: 'up', variant: 'cream' },
+            back: { text: 'Memory Lane', arrow: 'up', variant: 'cream' },
+          },
+          {
+            y: 2.02,
+            xOffset: -0.98,
+            rotY: -0.06,
+            front: { text: 'Wishing Garden', arrow: 'left', variant: 'evergreen' },
+            back: { text: 'Wishing Garden', arrow: 'right', variant: 'evergreen' },
+          },
+          {
+            y: 1.56,
+            xOffset: 0.98,
+            rotY: 0.06,
+            front: { text: 'Kindness Sq', arrow: 'right', variant: 'cream' },
+            back: { text: 'Kindness Sq', arrow: 'left', variant: 'cream' },
+          },
+        ],
+      },
     ];
 
     const baseGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.24, 0.3, 0.32, 8));
-    const poleGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.1, 0.13, 2.75, 10));
-    const armGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.55, 0.34, 0.09));
-    const capGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.16, 10, 10));
+    // Pole rises cleanly to the underside of the top header board (y = 2.33) so it never covers any text
+    const poleGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.1, 0.13, 2.34, 10));
+    const armGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.86, 0.38, 0.09));
+    const capGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.15, 10, 10));
 
-    for (const [x, z, rotY] of positions) {
+    const makeFaceMat = (spec: SignboardLabelSpec): THREE.MeshStandardMaterial => {
+      const map = createSignboardTexture(this.tracker, spec);
+      return this.tracker.trackMaterial(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map,
+          emissive: new THREE.Color(spec.variant === 'cream' ? 0x2a241b : 0x0a2216),
+          emissiveMap: map,
+          emissiveIntensity: 0.42,
+          roughness: 0.65,
+          metalness: 0.04,
+        }),
+      );
+    };
+
+    for (const sp of signpostSpecs) {
       const sign = new THREE.Group();
-      sign.position.set(x, 0, z);
-      sign.rotation.y = rotY;
+      sign.position.set(sp.x, 0, sp.z);
+      sign.rotation.y = sp.rotY;
 
       const pedestal = new THREE.Mesh(baseGeo, palette.stone);
       pedestal.position.y = 0.16;
 
       const pole = new THREE.Mesh(poleGeo, palette.darkTimber);
-      pole.position.y = 1.4;
+      pole.position.y = 1.17;
       pole.castShadow = true;
-
-      const armTop = new THREE.Mesh(armGeo, palette.creamWall);
-      armTop.position.set(0.32, 2.28, 0);
-      armTop.castShadow = true;
-
-      const armLower = new THREE.Mesh(armGeo, palette.evergreenDeep);
-      armLower.position.set(-0.28, 1.8, 0);
-      armLower.rotation.y = 0.35;
-      armLower.castShadow = true;
 
       const cap = new THREE.Mesh(capGeo, palette.vermilionGloss);
       cap.position.y = 2.84;
 
-      sign.add(pedestal, pole, armTop, armLower, cap);
+      sign.add(pedestal, pole, cap);
+
+      for (const slat of sp.slats) {
+        const edgeMat = slat.front.variant === 'cream' ? palette.warmTimber : palette.evergreenDeep;
+        const frontMat = makeFaceMat(slat.front);
+        const backMat = makeFaceMat(slat.back);
+        const arm = new THREE.Mesh(armGeo, [
+          edgeMat,
+          edgeMat,
+          edgeMat,
+          edgeMat,
+          frontMat,
+          backMat,
+        ]);
+        arm.position.set(slat.xOffset, slat.y, 0);
+        arm.rotation.y = slat.rotY;
+        arm.castShadow = true;
+        sign.add(arm);
+      }
+
       postGroup.add(sign);
     }
 
@@ -1674,7 +1828,7 @@ export class VillagePlazaScene implements WorldScene {
       this.addGlowHalo(this.root, tex, x, 3.16, z, 2.35, 0xffcd73, 0.62);
 
       if (pools) {
-        dummy.position.set(x, 0.13, z);
+        dummy.position.set(x, 0.025, z);
         dummy.updateMatrix();
         pools.setMatrixAt(i, dummy.matrix);
       }

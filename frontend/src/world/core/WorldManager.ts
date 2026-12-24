@@ -31,6 +31,7 @@ import { VillagePlazaScene } from '@/world/scenes/VillagePlazaScene';
 import {
   VILLAGE_COLLIDER_PROXIES,
   getLandmarkById,
+  type PlazaBenchSpec,
 } from '@/world/scenes/villageTopology';
 import { AssetManager } from './AssetManager';
 import { CameraManager } from './CameraManager';
@@ -60,6 +61,7 @@ export interface WorldManagerCallbacks {
   onLetterDeskOpened?: (onCloseComplete: () => void) => void;
   onDestinationExperienceOpened?: (id: DestinationId, onCloseComplete: () => void) => void;
   onDestinationExperienceClosed?: () => void;
+  onSeatedChanged?: (seated: boolean, benchLabel?: string) => void;
   onPauseRequested?: () => void;
   onInteractionError?: (message: string) => void;
   onContextLost?: (lost: boolean) => void;
@@ -117,6 +119,7 @@ export class WorldManager {
   private telemetryElapsed = 0;
   private activeDismissHandler: (() => void) | null = null;
   private focusedLandmark: DestinationId = 'christmas-village';
+  private sitDebounceUntilMs = 0;
 
   constructor(options: WorldManagerOptions) {
     this.container = options.container;
@@ -334,6 +337,7 @@ export class WorldManager {
    */
   async enterLetterHouse(): Promise<void> {
     if (this.isDisposed) return;
+    this.standUpFromBench();
     this.focusedLandmark = 'letter-house';
     this.interactionManager.clearAll();
     this.inputManager.setLocked(true);
@@ -444,12 +448,28 @@ export class WorldManager {
     }
   }
 
+  sitOnBench(bench: PlazaBenchSpec): void {
+    if (this.isDisposed) return;
+    this.playerController.sitOnBench(bench.seatPosition, bench.rotationY, bench.standPosition);
+    this.sitDebounceUntilMs = performance.now() + 350;
+    this.callbacks.onPromptChanged?.(null);
+    this.callbacks.onSeatedChanged?.(true, bench.label);
+  }
+
+  standUpFromBench(): void {
+    if (!this.playerController.isSeated()) return;
+    this.playerController.standUp();
+    this.sitDebounceUntilMs = performance.now() + 350;
+    this.callbacks.onSeatedChanged?.(false);
+  }
+
   /**
    * Moves the winter traveler cleanly to a landmark entrance facing the landmark
    * so visitors can walk manually OR quick-travel across the village.
    */
   async travelToLandmark(id: DestinationId): Promise<void> {
     if (this.isDisposed) return;
+    this.standUpFromBench();
     this.focusedLandmark = id;
 
     if (this.interactionManager.isInteractionActive()) {
@@ -566,6 +586,7 @@ export class WorldManager {
         this.activeDismissHandler = null;
         this.callbacks.onDestinationExperienceClosed?.();
       },
+      sitOnBench: (bench) => this.sitOnBench(bench),
     });
     this.interactionManager.registerMany(items);
   }
@@ -742,9 +763,11 @@ export class WorldManager {
       // 1. Sample normalized desktop + mobile input
       const input = this.inputManager.sampleFrame();
 
-      // Handle Escape cleanly: cancel active interaction first, otherwise toggle pause/help
+      // Handle Escape cleanly: stand up from bench first, cancel active interaction next, otherwise toggle pause/settings
       if (input.pausePressed) {
-        if (this.interactionManager.isInteractionActive()) {
+        if (this.playerController.isSeated()) {
+          this.standUpFromBench();
+        } else if (this.interactionManager.isInteractionActive()) {
           this.dismissActiveInteraction();
         } else {
           this.callbacks.onPauseRequested?.();
@@ -753,6 +776,14 @@ export class WorldManager {
 
       if (this.isPaused) {
         return;
+      }
+
+      // While seated on a bench, any movement key, jump, or E stands the character back up smoothly
+      if (this.playerController.isSeated() && nowMs >= this.sitDebounceUntilMs) {
+        const wantsToMove = Math.hypot(input.moveX, input.moveY) > 0.12;
+        if (wantsToMove || input.jumpPressed || input.interactPressed) {
+          this.standUpFromBench();
+        }
       }
 
       this.elapsedSeconds += dt;
@@ -772,10 +803,16 @@ export class WorldManager {
       const playerPos = this.playerController.getPosition();
       this.cameraManager.updateFollow(dt, playerPos, input);
 
-      // 5. Evaluate proximity interactions with hysteresis & trigger activation
-      this.interactionManager.update(playerPos, this.playerController.getForwardDirection());
-      if (input.interactPressed && !this.interactionManager.isInteractionActive()) {
-        void this.interactionManager.activateCandidate(nowMs);
+      // 5. Evaluate proximity interactions with hysteresis & trigger activation (paused while seated)
+      if (!this.playerController.isSeated()) {
+        this.interactionManager.update(playerPos, this.playerController.getForwardDirection());
+        if (
+          input.interactPressed &&
+          nowMs >= this.sitDebounceUntilMs &&
+          !this.interactionManager.isInteractionActive()
+        ) {
+          void this.interactionManager.activateCandidate(nowMs);
+        }
       }
 
       // 6. Update environment & active destination scene

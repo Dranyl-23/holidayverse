@@ -547,3 +547,97 @@ export function createMoonGlowTexture(tracker: ResourceTracker): THREE.CanvasTex
     128,
   );
 }
+
+export interface SignboardLabelSpec {
+  readonly text: string;
+  readonly arrow: 'left' | 'right' | 'up';
+  readonly variant: 'cream' | 'evergreen';
+}
+
+/**
+ * Generates crisp, high-contrast painted timber wayfinding signage for 3D village signposts.
+ * Designed for legibility in twilight lantern lighting on both front and back slat faces.
+ */
+export function createSignboardTexture(
+  tracker: ResourceTracker,
+  spec: SignboardLabelSpec,
+): THREE.CanvasTexture | null {
+  const res = makeCanvas(512, 128);
+  if (!res) return null;
+  const { canvas, ctx } = res;
+
+  const isCream = spec.variant === 'cream';
+  const bgTop = isCream ? '#f8f2e6' : '#08472a';
+  const bgBot = isCream ? '#eadfca' : '#042d1a';
+  const borderHex = isCream ? '#054427' : '#e4bd6d';
+  const textHex = isCream ? '#043820' : '#fff7e8';
+  const arrowHex = isCream ? '#ff4310' : '#f5cb70';
+  const rivetHex = isCream ? '#9b7b4c' : '#d8ae5e';
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, bgTop);
+  grad.addColorStop(1, bgBot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 128);
+
+  // Subtle horizontal woodgrain lines
+  ctx.strokeStyle = isCream ? 'rgba(110, 86, 56, 0.08)' : 'rgba(255, 255, 255, 0.05)';
+  ctx.lineWidth = 2;
+  for (let y = 14; y < 120; y += 16) {
+    ctx.beginPath();
+    ctx.moveTo(10, y);
+    ctx.lineTo(502, y);
+    ctx.stroke();
+  }
+
+  // Painted inset frame border
+  ctx.strokeStyle = borderHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(9, 9, 494, 110);
+
+  // Small brass mounting rivets at corners
+  ctx.fillStyle = rivetHex;
+  for (const [rx, ry] of [
+    [24, 24],
+    [488, 24],
+    [24, 104],
+    [488, 104],
+  ] as const) {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const arrowGlyph = spec.arrow === 'left' ? '←' : spec.arrow === 'right' ? '→' : '↑';
+  ctx.textBaseline = 'middle';
+
+  // Measure text to center arrow + label nicely together
+  ctx.font = '800 34px "Segoe UI", system-ui, sans-serif';
+  const labelText = spec.text.toUpperCase();
+  const textWidth = ctx.measureText(labelText).width;
+  const arrowWidth = 42;
+  const gap = 14;
+  const totalWidth = textWidth + arrowWidth + gap;
+  const startX = Math.max(30, (512 - totalWidth) * 0.5);
+
+  if (spec.arrow === 'right') {
+    ctx.fillStyle = textHex;
+    ctx.textAlign = 'left';
+    ctx.fillText(labelText, startX, 66);
+
+    ctx.fillStyle = arrowHex;
+    ctx.font = '900 44px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(arrowGlyph, startX + textWidth + gap, 64);
+  } else {
+    ctx.fillStyle = arrowHex;
+    ctx.textAlign = 'left';
+    ctx.font = '900 44px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(arrowGlyph, startX, 64);
+
+    ctx.fillStyle = textHex;
+    ctx.font = '800 34px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(labelText, startX + arrowWidth + gap, 66);
+  }
+
+  return finalizeTexture(canvas, tracker, { srgb: true, clamp: true });
+}

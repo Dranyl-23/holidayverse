@@ -9,7 +9,8 @@ export type InteractableType =
   | 'fireplace'
   | 'memory-pedestal'
   | 'observatory-deck'
-  | 'signpost';
+  | 'signpost'
+  | 'bench';
 
 export interface InteractionContext {
   readonly signal: AbortSignal;

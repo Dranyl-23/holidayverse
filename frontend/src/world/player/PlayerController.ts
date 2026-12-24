@@ -1,5 +1,5 @@
 import type { PlayerAnimationState, PlayerInputState, Vector3Like } from '@/contracts';
-import type { PhysicsManager } from '@/world/physics/PhysicsManager';
+import { CHARACTER_GROUND_CENTER_Y, type PhysicsManager } from '@/world/physics/PhysicsManager';
 import { CharacterAvatar } from './CharacterAvatar';
 
 export interface PlayerTuning {
@@ -42,17 +42,21 @@ export class PlayerController {
   private velocityY = 0;
   private velocityZ = 0;
   private facingYaw = Math.PI; // Facing North (-Z) toward the central tree & Letter House
+  private visualYaw = Math.PI;
   private grounded = true;
   private locked = false;
+  private seated = false;
+  private standPosition: Vector3Like | null = null;
   private animationState: PlayerAnimationState = 'idle';
 
   private readonly position: Vector3Like = { x: 0, y: 0, z: 10.5 };
+  private readonly visualPosition: Vector3Like = { x: 0, y: 0, z: 10.5 };
 
   constructor(physics: PhysicsManager, tuning: PlayerTuning = DEFAULT_PLAYER_TUNING) {
     this.physics = physics;
     this.tuning = tuning;
     this.avatar = new CharacterAvatar();
-    this.syncAvatarTransform();
+    this.snapVisualTransform();
   }
 
   setLocked(locked: boolean): void {
@@ -60,9 +64,11 @@ export class PlayerController {
     if (locked) {
       this.velocityX = 0;
       this.velocityZ = 0;
-      this.animationState = 'interact';
+      if (!this.seated) {
+        this.animationState = 'interact';
+      }
     } else if (this.animationState === 'interact') {
-      this.animationState = 'idle';
+      this.animationState = this.seated ? 'sit' : 'idle';
     }
   }
 
@@ -70,7 +76,53 @@ export class PlayerController {
     return this.locked;
   }
 
+  isSeated(): boolean {
+    return this.seated;
+  }
+
+  sitOnBench(seatPos: Vector3Like, yaw: number, standPos: Vector3Like): void {
+    this.seated = true;
+    this.standPosition = { x: standPos.x, y: Math.max(0, standPos.y), z: standPos.z };
+    this.velocityX = 0;
+    this.velocityY = 0;
+    this.velocityZ = 0;
+    this.grounded = true;
+    this.facingYaw = yaw;
+    this.position.x = seatPos.x;
+    this.position.y = Math.max(0, seatPos.y);
+    this.position.z = seatPos.z;
+    this.animationState = 'sit';
+    // Keep physics body safely parked at the front stand position while seated
+    this.physics.teleportCharacter({
+      x: standPos.x,
+      y: Math.max(0, standPos.y) + CHARACTER_GROUND_CENTER_Y,
+      z: standPos.z,
+    });
+  }
+
+  standUp(): void {
+    if (!this.seated) return;
+    const target = this.standPosition ?? this.position;
+    this.seated = false;
+    this.standPosition = null;
+    this.velocityX = 0;
+    this.velocityY = 0;
+    this.velocityZ = 0;
+    this.grounded = true;
+    this.position.x = target.x;
+    this.position.y = Math.max(0, target.y);
+    this.position.z = target.z;
+    this.animationState = 'idle';
+    this.physics.teleportCharacter({
+      x: this.position.x,
+      y: this.position.y + CHARACTER_GROUND_CENTER_Y,
+      z: this.position.z,
+    });
+  }
+
   teleport(groundPos: Vector3Like, yaw = Math.PI): void {
+    this.seated = false;
+    this.standPosition = null;
     this.velocityX = 0;
     this.velocityY = 0;
     this.velocityZ = 0;
@@ -79,12 +131,13 @@ export class PlayerController {
     this.position.x = groundPos.x;
     this.position.y = Math.max(0, groundPos.y);
     this.position.z = groundPos.z;
+    this.animationState = 'idle';
     this.physics.teleportCharacter({
       x: this.position.x,
-      y: this.position.y + 0.9,
+      y: this.position.y + CHARACTER_GROUND_CENTER_Y,
       z: this.position.z,
     });
-    this.syncAvatarTransform();
+    this.snapVisualTransform();
   }
 
   getPosition(): Vector3Like {
@@ -107,6 +160,14 @@ export class PlayerController {
    * Frame-rate-independent fixed-timestep movement update.
    */
   fixedUpdate(fixedDt: number, input: PlayerInputState, cameraYaw: number): void {
+    if (this.seated) {
+      this.velocityX = 0;
+      this.velocityY = 0;
+      this.velocityZ = 0;
+      this.animationState = 'sit';
+      return;
+    }
+
     if (this.locked) {
       this.velocityX = 0;
       this.velocityZ = 0;
@@ -160,9 +221,11 @@ export class PlayerController {
       this.velocityY = 0;
     }
 
-    // Convert capsule center (y = ground + 0.9) to feet ground coordinate
+    // Convert capsule center (y = ground + CHARACTER_GROUND_CENTER_Y) cleanly to feet ground coordinate
     this.position.x = moveResult.position.x;
-    this.position.y = Math.max(0, moveResult.position.y - 0.9);
+    this.position.y = moveResult.grounded
+      ? 0
+      : Math.max(0, moveResult.position.y - CHARACTER_GROUND_CENTER_Y);
     this.position.z = moveResult.position.z;
 
     const horizSpeed = Math.hypot(this.velocityX, this.velocityZ);
@@ -177,7 +240,19 @@ export class PlayerController {
   }
 
   syncVisuals(dt: number, reducedMotion: boolean): void {
-    this.syncAvatarTransform();
+    // Exponential visual interpolation smooths 60Hz physics steps across any display refresh rate (60–144Hz)
+    const blend = reducedMotion ? 1 : 1 - Math.exp(-24 * Math.min(dt, 0.05));
+    this.visualPosition.x += (this.position.x - this.visualPosition.x) * blend;
+    this.visualPosition.y += (this.position.y - this.visualPosition.y) * blend;
+    this.visualPosition.z += (this.position.z - this.visualPosition.z) * blend;
+    this.visualYaw += shortestAngleDelta(this.visualYaw, this.facingYaw) * blend;
+
+    this.avatar.root.position.set(
+      this.visualPosition.x,
+      this.visualPosition.y,
+      this.visualPosition.z,
+    );
+    this.avatar.root.rotation.y = this.visualYaw;
     this.avatar.updateAnimation(dt, this.animationState, reducedMotion);
   }
 
@@ -185,7 +260,11 @@ export class PlayerController {
     this.avatar.dispose();
   }
 
-  private syncAvatarTransform(): void {
+  private snapVisualTransform(): void {
+    this.visualPosition.x = this.position.x;
+    this.visualPosition.y = this.position.y;
+    this.visualPosition.z = this.position.z;
+    this.visualYaw = this.facingYaw;
     this.avatar.root.position.set(this.position.x, this.position.y, this.position.z);
     this.avatar.root.rotation.y = this.facingYaw;
   }

@@ -1,6 +1,6 @@
 import type { DestinationId, InteractableContract, InteractionContext } from '@/contracts';
 import type { CameraFocusPose } from '@/world/core/CameraManager';
-import { VILLAGE_LANDMARKS } from './villageTopology';
+import { PLAZA_BENCHES, VILLAGE_LANDMARKS, type PlazaBenchSpec } from './villageTopology';
 
 export interface ActiveInspectionCard {
   readonly id: string;
@@ -21,6 +21,7 @@ export interface VillageInteractableHooks {
   readonly enterLetterHouse: () => Promise<void>;
   readonly openDestinationExperience: (id: DestinationId, onDismiss: () => void) => void;
   readonly closeDestinationExperience: () => void;
+  readonly sitOnBench: (bench: PlazaBenchSpec) => void;
 }
 
 const SIGNPOST_SPOTS: ReadonlyArray<{
@@ -297,6 +298,23 @@ export function createVillageInteractables(
         ),
       onCleanup: () => {
         hooks.closeInspectionCard();
+      },
+    });
+  }
+
+  for (const bench of PLAZA_BENCHES) {
+    items.push({
+      id: bench.id,
+      type: 'bench',
+      position: bench.standPosition,
+      enterRadius: 2.2,
+      exitRadius: 2.8,
+      priority: 2,
+      promptLabel: bench.label,
+      actionHint: 'Sit on Bench',
+      isAvailable: () => true,
+      onActivate: async () => {
+        hooks.sitOnBench(bench);
       },
     });
   }

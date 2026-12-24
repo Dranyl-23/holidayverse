@@ -4,6 +4,8 @@ import type { VillageColliderProxy } from '@/world/scenes/villageTopology';
 
 export const PHYSICS_FIXED_DT = 1 / 60;
 export const PHYSICS_MAX_SUBSTEPS = 3;
+/** Capsule half-height (0.55 + 0.35 = 0.90) + character controller offset (0.06) on Y = 0 ground */
+export const CHARACTER_GROUND_CENTER_Y = 0.96;
 
 export interface CharacterMoveResult {
   readonly position: Vector3Like;
@@ -128,21 +130,27 @@ export class PhysicsManager {
 
   moveCharacter(desiredTranslation: Vector3Like): CharacterMoveResult {
     if (!this.world || !this.characterController || !this.playerBody || !this.playerCollider) {
-      return { position: { x: 0, y: 0.9, z: 10 }, grounded: true };
+      return { position: { x: 0, y: CHARACTER_GROUND_CENTER_Y, z: 10 }, grounded: true };
     }
 
     this.characterController.computeColliderMovement(this.playerCollider, desiredTranslation);
     const corrected = this.characterController.computedMovement();
     const current = this.playerBody.translation();
 
+    const rawY = current.y + corrected.y;
+    const grounded =
+      this.characterController.computedGrounded() || rawY <= CHARACTER_GROUND_CENTER_Y + 0.025;
+
     const nextPos = {
       x: current.x + corrected.x,
-      y: Math.max(0.9, current.y + corrected.y),
+      // Snap tiny sub-centimeter vertical solver chatter cleanly to the ground surface when grounded
+      y: grounded && desiredTranslation.y <= 0
+        ? CHARACTER_GROUND_CENTER_Y
+        : Math.max(CHARACTER_GROUND_CENTER_Y, rawY),
       z: current.z + corrected.z,
     };
 
     this.playerBody.setNextKinematicTranslation(nextPos);
-    const grounded = this.characterController.computedGrounded() || nextPos.y <= 0.92;
 
     return {
       position: nextPos,
@@ -152,13 +160,13 @@ export class PhysicsManager {
 
   teleportCharacter(position: Vector3Like): void {
     if (!this.playerBody) return;
-    const safeY = Math.max(0.9, position.y);
+    const safeY = Math.max(CHARACTER_GROUND_CENTER_Y, position.y);
     this.playerBody.setTranslation({ x: position.x, y: safeY, z: position.z }, true);
     this.playerBody.setNextKinematicTranslation({ x: position.x, y: safeY, z: position.z });
   }
 
   getCharacterPosition(): Vector3Like {
-    if (!this.playerBody) return { x: 0, y: 0.9, z: 10 };
+    if (!this.playerBody) return { x: 0, y: CHARACTER_GROUND_CENTER_Y, z: 10 };
     const t = this.playerBody.translation();
     return { x: t.x, y: t.y, z: t.z };
   }

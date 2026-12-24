@@ -3,6 +3,7 @@ import { createNeutralInputState } from '@/contracts';
 import { PhysicsManager } from '@/world/physics/PhysicsManager';
 import { PlayerController } from '@/world/player/PlayerController';
 import {
+  PLAZA_BENCHES,
   VILLAGE_BOUNDS_HALF_EXTENT,
   VILLAGE_COLLIDER_PROXIES,
 } from '@/world/scenes/villageTopology';
@@ -110,6 +111,39 @@ describe('PlayerController + Rapier PhysicsManager', () => {
     );
     expect(hitDist).not.toBeNull();
     expect(hitDist!).toBeLessThan(3.0);
+
+    player.dispose();
+    physics.dispose();
+  });
+
+  it('keeps grounded vertical feet position steady at y = 0 while walking and supports sitting on plaza benches', async () => {
+    const physics = new PhysicsManager();
+    await physics.init({ x: 0, y: 0.96, z: 12 });
+    physics.setStaticProxies(VILLAGE_COLLIDER_PROXIES);
+
+    const player = new PlayerController(physics);
+    player.teleport({ x: 0, y: 0, z: 12 }, Math.PI);
+
+    // Walk across cobblestone ground and ensure zero vertical ground chatter
+    const walkInput = { ...createNeutralInputState(), moveY: 1 };
+    for (let i = 0; i < 60; i++) {
+      physics.advanceFixed(1 / 60, (dt) => player.fixedUpdate(dt, walkInput, -Math.PI / 2));
+      player.syncVisuals(1 / 60, false);
+      expect(player.getPosition().y).toBe(0);
+    }
+
+    // Sit on a plaza bench and stand back up cleanly
+    const bench = PLAZA_BENCHES[0]!;
+    player.sitOnBench(bench.seatPosition, bench.rotationY, bench.standPosition);
+    expect(player.isSeated()).toBe(true);
+    expect(player.getAnimationState()).toBe('sit');
+
+    player.syncVisuals(1 / 60, false);
+    player.standUp();
+    expect(player.isSeated()).toBe(false);
+    expect(player.getAnimationState()).toBe('idle');
+    expect(player.getPosition().x).toBeCloseTo(bench.standPosition.x, 3);
+    expect(player.getPosition().z).toBeCloseTo(bench.standPosition.z, 3);
 
     player.dispose();
     physics.dispose();
