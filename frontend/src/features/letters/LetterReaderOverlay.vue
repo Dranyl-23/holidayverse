@@ -732,7 +732,14 @@ onBeforeUnmount(() => {
 .hv-picker-body {
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 1.15rem;
+}
+
+.hv-browse-panel,
+.hv-saved-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
 }
 
 .hv-tabs {
@@ -782,7 +789,7 @@ onBeforeUnmount(() => {
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--hv-space-3);
+  gap: 0.9rem;
 }
 
 .hv-cat-card {
