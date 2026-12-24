@@ -587,10 +587,12 @@ onBeforeUnmount(() => {
             v-if="activeSceneId === 'letter-house'"
             type="button"
             class="hv-hud-btn"
+            aria-label="Back to Christmas Village Plaza"
             @click="onReturnToPlaza"
           >
             <ArrowLeft :size="16" aria-hidden="true" />
-            <span>Back to Plaza</span>
+            <span class="hv-label-full">Back to Plaza</span>
+            <span class="hv-label-compact">Plaza</span>
           </button>
 
           <button
@@ -605,14 +607,15 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            class="hv-hud-btn"
+            class="hv-hud-btn hv-hud-btn--settings"
             :class="{ 'hv-hud-btn--active': isSettingsOpen }"
             :aria-expanded="isSettingsOpen"
+            aria-label="Village Settings"
             title="Village Settings & Controls (Esc)"
             @click="toggleSettingsModal"
           >
             <Settings :size="16" aria-hidden="true" />
-            <span>Settings</span>
+            <span class="hv-label-full">Settings</span>
           </button>
 
           <button
@@ -1106,9 +1109,19 @@ onBeforeUnmount(() => {
   color: var(--hv-ink-on-dark);
   font-size: 0.82rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition:
     background-color 160ms ease,
     border-color 160ms ease;
+}
+
+.hv-hud-btn svg {
+  flex-shrink: 0;
+}
+
+.hv-label-compact {
+  display: none;
 }
 
 .hv-hud-btn:hover {
@@ -1502,13 +1515,47 @@ onBeforeUnmount(() => {
   }
 
   .hv-hud-top-stack {
-    top: 0.85rem;
-    left: 0.85rem;
-    right: 0.85rem;
+    top: 0.75rem;
+    left: 0.75rem;
+    right: 0.75rem;
   }
 
   .hv-hud-title-copy span {
     display: none;
+  }
+
+  .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn {
+    min-height: 38px;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.76rem;
+    gap: 0.35rem;
+  }
+
+  .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn--settings {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    margin-left: auto;
+  }
+
+  .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn--icon {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+  }
+
+  .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-label-full {
+    display: none;
+  }
+
+  .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-label-compact {
+    display: inline;
   }
 
   .hv-hud-bottom-wrap {
