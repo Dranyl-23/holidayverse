@@ -32,7 +32,7 @@ const SIGNPOST_SPOTS: ReadonlyArray<{
   {
     id: 'signpost-north',
     label: 'North Village Signpost',
-    position: { x: 0, y: 0, z: -10.5 },
+    position: { x: -3.3, y: 0, z: -10.0 },
     directions: [
       'Straight Ahead (North): The Letter House — Letters You Needed',
       'North-East Ridge: New Year’s Observatory (Asia/Manila Countdown)',
@@ -42,7 +42,7 @@ const SIGNPOST_SPOTS: ReadonlyArray<{
   {
     id: 'signpost-east',
     label: 'East Village Signpost',
-    position: { x: 9.5, y: 0, z: -5.5 },
+    position: { x: 9.8, y: 0, z: -3.4 },
     directions: [
       'East: Mystery Gift Workshop — Curated Seasonal Surprises',
       'North-East: New Year’s Observatory · South-East: Kindness Square',
@@ -51,7 +51,7 @@ const SIGNPOST_SPOTS: ReadonlyArray<{
   {
     id: 'signpost-west',
     label: 'West Village Signpost',
-    position: { x: -9.5, y: 0, z: -5.5 },
+    position: { x: -9.8, y: 0, z: -3.4 },
     directions: [
       'West: The Cozy Cabin — Hearth & Winter Soundscape',
       'North: The Letter House · South-West: The Wishing Garden',
@@ -60,7 +60,7 @@ const SIGNPOST_SPOTS: ReadonlyArray<{
   {
     id: 'signpost-south',
     label: 'South Village Signpost',
-    position: { x: 0, y: 0, z: 10.5 },
+    position: { x: 3.3, y: 0, z: 10.0 },
     directions: [
       'South: Memory Lane — 2026 Recap & Private Time Capsules',
       'South-West: The Wishing Garden · South-East: Kindness Square',

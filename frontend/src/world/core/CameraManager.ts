@@ -14,11 +14,11 @@ interface FollowSnapshot {
   readonly distance: number;
 }
 
-const MIN_PITCH = -0.18; // ~ -10 degrees (prevents ground clipping)
+const MIN_PITCH = -0.22; // ~ -12.5 degrees (allows admiring aurora & moon while preventing ground clipping)
 const MAX_PITCH = 0.92; // ~ +52 degrees (prevents zenith flip)
-const DEFAULT_BOOM_DISTANCE = 5.8;
+const DEFAULT_BOOM_DISTANCE = 6.8;
 const MIN_BOOM_DISTANCE = 1.15;
-const PIVOT_HEIGHT_OFFSET = 1.55;
+const PIVOT_HEIGHT_OFFSET = 2.05;
 
 /**
  * Collision-aware third-person follow camera with smooth damping,
@@ -30,7 +30,7 @@ export class CameraManager {
 
   private mode: CameraMode = 'follow';
   private yaw = 0; // Looking North (-Z) from behind the player
-  private pitch = 0.28;
+  private pitch = 0.08;
   private desiredDistance = DEFAULT_BOOM_DISTANCE;
   private currentDistance = DEFAULT_BOOM_DISTANCE;
   private reducedMotion = false;
@@ -65,7 +65,7 @@ export class CameraManager {
     this.reducedMotion = reduced;
   }
 
-  snapFollowTo(playerPosition: Vector3Like, yaw = 0, pitch = 0.28): void {
+  snapFollowTo(playerPosition: Vector3Like, yaw = 0, pitch = 0.08): void {
     this.killTweens();
     this.mode = 'follow';
     this.yaw = yaw;

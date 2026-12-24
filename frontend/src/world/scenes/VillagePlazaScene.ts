@@ -4,16 +4,21 @@ import type { AssetManager } from '@/world/core/AssetManager';
 import { ResourceTracker } from '@/world/core/ResourceTracker';
 import type { SceneMountContext, WorldScene } from '@/world/core/SceneManager';
 import {
+  createVillageTexturePack,
+  type ProceduralTexturePack,
+} from '@/world/environment/proceduralTextures';
+import {
   VILLAGE_BOUNDS_HALF_EXTENT,
   VILLAGE_LANDMARKS,
   getLandmarkById,
 } from './villageTopology';
 
 /**
- * HolidayVerse 2026 — Christmas Village Central Plaza Scene.
- * Styled per UI_UX_GUIDELINES.md: warm cream snow (#F5F1E9), forest evergreen pines (#005A32),
- * cream stone/timber landmarks (#EFE8DA), warm candlelight windows (#FFE1A8),
- * frosted-glass accents, and glossy holly-vermilion (#FF4310) signature details.
+ * HolidayVerse 2026 — High-Detail Alpine Christmas Village Central Plaza Scene.
+ * Features procedural PBR snow/cobblestone/stone/timber/spruce materials, sculpted alpine hills,
+ * Victorian cast-iron streetlamps with volumetric glow halos & ground light pools,
+ * a fairy-lit 6-tier centerpiece Christmas tree with gift boxes & benches,
+ * detailed exteriors for all 7 outer destinations, and instanced 3-tier alpine spruces.
  */
 export class VillagePlazaScene implements WorldScene {
   readonly id: DestinationId = 'christmas-village';
@@ -28,6 +33,8 @@ export class VillagePlazaScene implements WorldScene {
   private observatoryDome: THREE.Mesh | null = null;
   private wishingStars: THREE.Group | null = null;
   private hearthGlow: THREE.Mesh | null = null;
+  private fairyLightMat: THREE.MeshStandardMaterial | null = null;
+  private chimneySmokePuffs: THREE.Mesh[] = [];
 
   // Bounded New Year's Observatory celebration fireworks burst particles
   private fireworksMesh: THREE.InstancedMesh | null = null;
@@ -41,9 +48,7 @@ export class VillagePlazaScene implements WorldScene {
   }
 
   async preload(assets: AssetManager, onProgress?: (pct: number) => void): Promise<void> {
-    onProgress?.(20);
-    // Load asset manifest gracefully (Phase 2 uses procedural/stylized architecture;
-    // licensed GLB models registered in manifest.json stream seamlessly here in later upgrades)
+    onProgress?.(25);
     await assets.loadManifest().catch(() => null);
     onProgress?.(100);
   }
@@ -52,19 +57,20 @@ export class VillagePlazaScene implements WorldScene {
     this.threeScene = ctx.threeScene;
     this.reducedMotion = ctx.reducedMotion;
 
-    const palette = this.createSharedMaterials();
+    const textures = createVillageTexturePack(this.tracker);
+    const palette = this.createSharedMaterials(textures);
 
-    this.buildSnowGroundAndPaths(palette);
-    this.buildCentralChristmasTree(palette);
-    this.buildSignpostRing(palette);
-    this.buildLetterHouseLandmark(palette);
-    this.buildObservatoryLandmark(palette);
-    this.buildCozyCabinLandmark(palette);
+    this.buildAlpineGroundAndPaths(palette);
+    this.buildCentralChristmasTree(palette, textures);
+    this.buildPlazaBenchesAndSignposts(palette);
+    this.buildLetterHouseLandmark(palette, textures);
+    this.buildObservatoryLandmark(palette, textures);
+    this.buildCozyCabinLandmark(palette, textures);
     this.buildGiftWorkshopLandmark(palette);
-    this.buildWishingGardenLandmark(palette);
-    this.buildKindnessSquareLandmark(palette);
-    this.buildMemoryLaneLandmark(palette);
-    this.buildInstancedForestAndLanterns(palette);
+    this.buildWishingGardenLandmark(palette, textures);
+    this.buildKindnessSquareLandmark(palette, textures);
+    this.buildMemoryLaneLandmark(palette, textures);
+    this.buildInstancedSpruceForestAndLamps(palette, textures);
     this.buildPerimeterFence(palette);
     this.buildObservatoryFireworks();
 
@@ -73,33 +79,54 @@ export class VillagePlazaScene implements WorldScene {
   }
 
   async enter(): Promise<void> {
-    // Ready for player spawn or overview framing
+    // Ready for player arrival
   }
 
   update(dt: number, elapsed: number): void {
     const motionScale = this.reducedMotion ? 0 : 1;
 
     if (this.treeTopper && motionScale > 0) {
-      this.treeTopper.rotation.y += dt * 0.65;
-      this.treeTopper.position.y = 11.4 + Math.sin(elapsed * 1.8) * 0.12;
+      this.treeTopper.rotation.y += dt * 0.55;
+      this.treeTopper.position.y = 11.7 + Math.sin(elapsed * 1.6) * 0.1;
+    }
+
+    if (this.fairyLightMat && motionScale > 0) {
+      this.fairyLightMat.emissiveIntensity = 2.2 + Math.sin(elapsed * 3.2) * 0.35;
     }
 
     if (this.observatoryDome && motionScale > 0) {
-      this.observatoryDome.rotation.y = Math.sin(elapsed * 0.25) * 0.65;
+      this.observatoryDome.rotation.y = Math.sin(elapsed * 0.22) * 0.65;
     }
 
     if (this.wishingStars && motionScale > 0) {
-      this.wishingStars.rotation.y += dt * 0.35;
-      this.wishingStars.position.y = 3.2 + Math.sin(elapsed * 1.4) * 0.18;
+      this.wishingStars.rotation.y += dt * 0.34;
+      this.wishingStars.position.y = 3.35 + Math.sin(elapsed * 1.4) * 0.16;
     }
 
     if (this.hearthGlow && motionScale > 0) {
       const mat = this.hearthGlow.material;
       if (mat instanceof THREE.MeshStandardMaterial) {
-        mat.emissiveIntensity = 1.65 + Math.sin(elapsed * 5.2) * 0.28;
+        mat.emissiveIntensity = 1.75 + Math.sin(elapsed * 5.2) * 0.32;
       }
     }
 
+    // Gentle rising cozy chimney smoke wisps
+    if (this.chimneySmokePuffs.length > 0 && motionScale > 0) {
+      for (let i = 0; i < this.chimneySmokePuffs.length; i++) {
+        const puff = this.chimneySmokePuffs[i]!;
+        const phase = ((elapsed * 0.28 + i * 0.25) % 1);
+        puff.position.y = 6.75 + phase * 3.1;
+        puff.position.x = -2.1 + Math.sin(elapsed * 0.8 + i * 1.7) * 0.35 * phase;
+        const s = 0.45 + phase * 1.15;
+        puff.scale.setScalar(s);
+        const mat = puff.material;
+        if (mat instanceof THREE.MeshBasicMaterial) {
+          mat.opacity = Math.sin(phase * Math.PI) * 0.22;
+        }
+      }
+    }
+
+    // Bounded New Year's Observatory fireworks burst
     if (this.fireworksMesh && this.fireworksLife > 0) {
       this.fireworksLife = Math.max(0, this.fireworksLife - dt);
       const t = 1 - this.fireworksLife / 2.6;
@@ -130,7 +157,7 @@ export class VillagePlazaScene implements WorldScene {
   }
 
   onQualityChange(_preset: QualityPreset): void {
-    // Geometry & instancing stay budgeted cleanly across all presets
+    // Instanced geometry & PBR maps stay cleanly budgeted across presets
   }
 
   onReducedMotionChange(reduced: boolean): void {
@@ -151,156 +178,318 @@ export class VillagePlazaScene implements WorldScene {
     this.observatoryDome = null;
     this.wishingStars = null;
     this.hearthGlow = null;
+    this.fairyLightMat = null;
+    this.chimneySmokePuffs = [];
     this.fireworksMesh = null;
     this.fireworkVelocities.length = 0;
     this.tracker.disposeAll();
   }
 
-  private createSharedMaterials() {
+  private createSharedMaterials(tex: ProceduralTexturePack) {
     const snow = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xf5f1e9,
-        roughness: 0.9,
-        metalness: 0.02,
+        color: 0xf1f5f6,
+        map: tex.snowMap,
+        bumpMap: tex.snowBump,
+        bumpScale: 0.08,
+        roughnessMap: tex.snowRoughness,
+        roughness: 0.86,
+        metalness: 0.04,
+        envMapIntensity: 0.72,
+      }),
+    );
+
+    const snowRoof = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xf7fafb,
+        bumpMap: tex.snowBump,
+        bumpScale: 0.06,
+        roughness: 0.78,
+        metalness: 0.04,
+        envMapIntensity: 0.85,
       }),
     );
 
     const cobble = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xd8d0c3,
-        roughness: 0.95,
-        metalness: 0.04,
+        color: 0xe6dfd3,
+        map: tex.cobbleMap,
+        bumpMap: tex.cobbleBump,
+        bumpScale: 0.14,
+        roughness: 0.84,
+        metalness: 0.06,
+        envMapIntensity: 0.75,
       }),
     );
 
     const evergreen = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0x005a32,
-        roughness: 0.78,
-        metalness: 0.04,
-      }),
-    );
-
-    const evergreenDeep = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({
-        color: 0x033820,
-        roughness: 0.72,
-        metalness: 0.06,
-      }),
-    );
-
-    const creamWall = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({
-        color: 0xf2ece1,
+        color: 0x127a48,
+        map: tex.pineMap,
+        bumpMap: tex.pineBump,
+        bumpScale: 0.16,
         roughness: 0.82,
         metalness: 0.03,
       }),
     );
 
-    const warmTimber = this.tracker.trackMaterial(
+    const evergreenDeep = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0x6f4b32,
+        color: 0x053a22,
+        roughness: 0.68,
+        metalness: 0.08,
+        envMapIntensity: 0.85,
+      }),
+    );
+
+    const creamWall = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xf5efe4,
+        map: tex.stoneWallMap,
+        bumpMap: tex.stoneWallBump,
+        bumpScale: 0.11,
         roughness: 0.85,
         metalness: 0.04,
       }),
     );
 
-    const stone = this.tracker.trackMaterial(
+    const warmTimber = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xb7b2a8,
-        roughness: 0.9,
+        color: 0x805638,
+        map: tex.woodMap,
+        bumpMap: tex.woodBump,
+        bumpScale: 0.14,
+        roughness: 0.82,
         metalness: 0.05,
       }),
     );
 
-    const vermilionGloss = this.tracker.trackMaterial(
+    const darkTimber = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xff4310,
-        emissive: 0x5c1300,
-        emissiveIntensity: 0.45,
-        roughness: 0.24,
-        metalness: 0.14,
+        color: 0x3b2416,
+        bumpMap: tex.woodBump,
+        bumpScale: 0.09,
+        roughness: 0.78,
+        metalness: 0.06,
+      }),
+    );
+
+    const stone = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xc2bcb2,
+        map: tex.stoneWallMap,
+        bumpMap: tex.stoneWallBump,
+        bumpScale: 0.15,
+        roughness: 0.88,
+        metalness: 0.06,
+      }),
+    );
+
+    const wroughtIron = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0x15241c,
+        roughness: 0.34,
+        metalness: 0.72,
+        envMapIntensity: 1.25,
+      }),
+    );
+
+    const vermilionGloss = this.tracker.trackMaterial(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xff3b0a,
+        emissive: 0x611200,
+        emissiveIntensity: 0.5,
+        roughness: 0.16,
+        metalness: 0.1,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        envMapIntensity: 1.35,
+      }),
+    );
+
+    const goldMetallic = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xf0c76e,
+        emissive: 0x382400,
+        emissiveIntensity: 0.18,
+        roughness: 0.2,
+        metalness: 0.88,
+        envMapIntensity: 1.5,
       }),
     );
 
     const emeraldBright = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0x00b865,
-        emissive: 0x00542d,
-        emissiveIntensity: 0.55,
-        roughness: 0.3,
-        metalness: 0.12,
+        color: 0x00c26b,
+        emissive: 0x006636,
+        emissiveIntensity: 0.7,
+        roughness: 0.25,
+        metalness: 0.15,
       }),
     );
 
-    // Studio-lit frosted acrylic/glass without expensive multi-pass transmission copy
     const frostedGlass = this.tracker.trackMaterial(
       new THREE.MeshPhysicalMaterial({
-        color: 0xdff5eb,
-        emissive: 0x0d3826,
-        emissiveIntensity: 0.16,
-        roughness: 0.14,
+        color: 0xdff6ec,
+        emissive: 0x0e3b29,
+        emissiveIntensity: 0.18,
+        roughness: 0.12,
         metalness: 0.08,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.12,
+        clearcoatRoughness: 0.08,
         transparent: true,
-        opacity: 0.8,
+        opacity: 0.76,
+        envMapIntensity: 1.4,
       }),
     );
 
     const windowGlow = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xffe4b3,
-        emissive: 0xffba5c,
-        emissiveIntensity: 1.55,
-        roughness: 0.25,
+        color: 0xffe8be,
+        map: tex.windowGlowMap,
+        emissive: 0xffb754,
+        emissiveMap: tex.windowGlowMap,
+        emissiveIntensity: 1.65,
+        roughness: 0.2,
       }),
     );
 
+    const lampGlassGlow = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff5d8,
+        emissive: 0xffc05e,
+        emissiveIntensity: 1.72,
+        roughness: 0.18,
+      }),
+    );
+
+    const fairyLights = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff6d4,
+        emissive: 0xffc65c,
+        emissiveIntensity: 2.35,
+        roughness: 0.12,
+      }),
+    );
+    this.fairyLightMat = fairyLights;
+
     const brass = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xd5a858,
-        roughness: 0.34,
-        metalness: 0.68,
+        color: 0xdcb05c,
+        roughness: 0.26,
+        metalness: 0.84,
+        envMapIntensity: 1.45,
       }),
     );
 
     return {
       snow,
+      snowRoof,
       cobble,
       evergreen,
       evergreenDeep,
       creamWall,
       warmTimber,
+      darkTimber,
       stone,
+      wroughtIron,
       vermilionGloss,
+      goldMetallic,
       emeraldBright,
       frostedGlass,
       windowGlow,
+      lampGlassGlow,
+      fairyLights,
       brass,
     };
   }
 
-  private buildSnowGroundAndPaths(
+  private addGlowHalo(
+    parent: THREE.Object3D,
+    tex: ProceduralTexturePack,
+    x: number,
+    y: number,
+    z: number,
+    scale: number,
+    color = 0xffcf7a,
+    opacity = 0.65,
+  ): void {
+    if (!tex.glowSpriteMap) return;
+    const mat = this.tracker.trackMaterial(
+      new THREE.SpriteMaterial({
+        map: tex.glowSpriteMap,
+        color,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(x, y, z);
+    sprite.scale.set(scale, scale, 1);
+    parent.add(sprite);
+  }
+
+  private buildAlpineGroundAndPaths(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
   ): void {
-    // Primary warm-cream snow meadow
-    const groundGeo = this.tracker.trackGeometry(new THREE.CircleGeometry(72, 48));
+    // Sculpted snow bowl: flat inside walkable village (r <= 34m), gently rolling alpine hills beyond
+    const groundGeo = this.tracker.trackGeometry(new THREE.PlaneGeometry(168, 168, 72, 72));
+    groundGeo.rotateX(-Math.PI / 2);
+
+    const pos = groundGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const dist = Math.hypot(x, z);
+      if (dist > 34) {
+        const t = Math.min(1, (dist - 34) / 38);
+        const ridge =
+          (Math.sin(x * 0.085) * Math.cos(z * 0.085) * 0.5 + 0.5) * 5.8 +
+          (Math.sin(x * 0.16 - z * 0.12) * 0.5 + 0.5) * 2.4;
+        pos.setY(i, t * t * (2.6 + ridge));
+      } else {
+        // Subtle 2cm micro-undulation outside stone plaza so snow catches moonlight naturally
+        const micro = dist > 13.5 ? Math.sin(x * 0.35) * Math.cos(z * 0.35) * 0.03 : 0;
+        pos.setY(i, micro);
+      }
+    }
+    groundGeo.computeVertexNormals();
+
     const ground = new THREE.Mesh(groundGeo, palette.snow);
-    ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     ground.name = 'SnowGround';
     this.root.add(ground);
 
-    // Central circular cobblestone plaza apron
-    const plazaRingGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(11.5, 11.8, 0.14, 40));
+    // Central circular cobblestone plaza apron + sculpted stone curb rim
+    const plazaRingGeo = this.tracker.trackGeometry(
+      new THREE.CylinderGeometry(11.5, 11.75, 0.14, 56),
+    );
     const plazaRing = new THREE.Mesh(plazaRingGeo, palette.cobble);
     plazaRing.position.y = 0.05;
     plazaRing.receiveShadow = true;
     this.root.add(plazaRing);
 
-    // Radial paths connecting plaza center to every outer landmark
-    const pathMat = palette.cobble;
+    const plazaCurb = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(11.62, 0.19, 10, 64)),
+      palette.stone,
+    );
+    plazaCurb.rotation.x = Math.PI / 2;
+    plazaCurb.position.y = 0.09;
+    plazaCurb.receiveShadow = true;
+    this.root.add(plazaCurb);
+
+    // Decorative inner brass-and-stone compass inlay ring around the Christmas tree
+    const innerRing = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(6.8, 0.08, 8, 56)),
+      palette.brass,
+    );
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = 0.11;
+    this.root.add(innerRing);
+
+    // Radial cobblestone avenues with raised stone curb edgings connecting all 7 outer landmarks
     for (const landmark of VILLAGE_LANDMARKS) {
       if (landmark.id === 'christmas-village') continue;
 
@@ -308,164 +497,308 @@ export class VillagePlazaScene implements WorldScene {
       const dz = landmark.entrancePosition.z;
       const dist = Math.hypot(dx, dz);
       const angle = Math.atan2(dx, dz);
+      const pathLen = Math.max(2, dist - 7.5);
 
-      const pathGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(2.6, 0.09, Math.max(2, dist - 7)));
-      const path = new THREE.Mesh(pathGeo, pathMat);
-      path.position.set(dx * 0.55, 0.04, dz * 0.55);
-      path.rotation.y = angle;
+      const pathGroup = new THREE.Group();
+      pathGroup.position.set(dx * 0.56, 0.045, dz * 0.56);
+      pathGroup.rotation.y = angle;
+
+      const path = new THREE.Mesh(
+        this.tracker.trackGeometry(new THREE.BoxGeometry(2.8, 0.09, pathLen)),
+        palette.cobble,
+      );
       path.receiveShadow = true;
-      this.root.add(path);
-    }
+      pathGroup.add(path);
 
-    // Gentle snowbanks framing the outer village perimeter
-    const moundGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(9, 16, 10));
-    const moundCoords: Array<[number, number, number, number]> = [
-      [-38, -2.5, -34, 1.5],
-      [38, -2.4, -32, 1.4],
-      [-40, -2.6, 30, 1.6],
-      [40, -2.5, 32, 1.5],
-    ];
+      const curbGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.22, 0.14, pathLen));
+      for (const side of [-1.46, 1.46]) {
+        const curb = new THREE.Mesh(curbGeo, palette.stone);
+        curb.position.set(side, 0.03, 0);
+        curb.receiveShadow = true;
+        pathGroup.add(curb);
+      }
 
-    for (const [x, y, z, scale] of moundCoords) {
-      const mound = new THREE.Mesh(moundGeo, palette.snow);
-      mound.position.set(x, y, z);
-      mound.scale.set(scale * 1.45, scale * 0.45, scale * 1.45);
-      mound.receiveShadow = true;
-      this.root.add(mound);
+      this.root.add(pathGroup);
     }
   }
 
   private buildCentralChristmasTree(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
   ): void {
     const group = new THREE.Group();
     group.name = 'CentralChristmasTree';
 
-    // Circular stone planter base
-    const base = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(3.2, 3.6, 0.75, 24)),
+    // Carved circular limestone planter wall with stepped stone cap & brass band
+    const planterBase = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(3.25, 3.65, 0.78, 32)),
       palette.stone,
     );
-    base.position.y = 0.38;
-    base.castShadow = true;
-    base.receiveShadow = true;
-    group.add(base);
+    planterBase.position.y = 0.39;
+    planterBase.castShadow = true;
+    planterBase.receiveShadow = true;
+    group.add(planterBase);
 
-    // Trunk
+    const planterRim = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(3.32, 0.16, 10, 36)),
+      palette.creamWall,
+    );
+    planterRim.rotation.x = Math.PI / 2;
+    planterRim.position.y = 0.78;
+    group.add(planterRim);
+
+    const brassBand = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(3.46, 0.045, 8, 36)),
+      palette.brass,
+    );
+    brassBand.rotation.x = Math.PI / 2;
+    brassBand.position.y = 0.45;
+    group.add(brassBand);
+
+    // Snow cushion inside planter
+    const planterSnow = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(3.12, 3.12, 0.14, 24)),
+      palette.snowRoof,
+    );
+    planterSnow.position.y = 0.78;
+    planterSnow.receiveShadow = true;
+    group.add(planterSnow);
+
+    // Textured bark trunk
     const trunk = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.55, 0.78, 2.2, 12)),
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.54, 0.78, 2.3, 14)),
       palette.warmTimber,
     );
-    trunk.position.y = 1.4;
+    trunk.position.y = 1.6;
     trunk.castShadow = true;
     group.add(trunk);
 
-    // 4 sculpted evergreen bough tiers
-    const tiers: Array<[number, number, number]> = [
-      [3.7, 3.1, 3.3],
-      [3.0, 2.9, 5.4],
-      [2.25, 2.6, 7.3],
-      [1.45, 2.3, 9.1],
+    // 6 richly layered scalloped snow-dusted alpine spruce bough tiers
+    const tiers: Array<[number, number, number, number]> = [
+      [3.95, 2.65, 2.85, 0],
+      [3.42, 2.55, 4.35, 0.25],
+      [2.85, 2.45, 5.8, 0.5],
+      [2.28, 2.3, 7.15, 0.75],
+      [1.7, 2.15, 8.45, 1.0],
+      [1.08, 1.95, 9.65, 1.25],
     ];
 
-    for (const [radius, height, y] of tiers) {
-      const cone = new THREE.Mesh(
-        this.tracker.trackGeometry(new THREE.ConeGeometry(radius, height, 10)),
-        palette.evergreen,
-      );
+    for (const [radius, height, y, rotOffset] of tiers) {
+      const geo = this.tracker.trackGeometry(new THREE.ConeGeometry(radius, height, 18, 2));
+      // Subtle organic scalloped branch tips along lower ring
+      const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vy = posAttr.getY(i);
+        const vz = posAttr.getZ(i);
+        if (vy < 0) {
+          const ang = Math.atan2(vz, vx);
+          const scallop = 1 + Math.sin(ang * 9) * 0.095;
+          posAttr.setX(i, vx * scallop);
+          posAttr.setZ(i, vz * scallop);
+          posAttr.setY(i, vy + Math.cos(ang * 9) * 0.12);
+        }
+      }
+      geo.computeVertexNormals();
+
+      const cone = new THREE.Mesh(geo, palette.evergreen);
       cone.position.y = y;
+      cone.rotation.y = rotOffset;
       cone.castShadow = true;
       cone.receiveShadow = true;
       group.add(cone);
+
+      // Soft drifted snow accent collars hugging each tier's outer ridge
+      const snowCollar = new THREE.Mesh(
+        this.tracker.trackGeometry(new THREE.TorusGeometry(radius * 0.74, 0.085, 7, 24)),
+        palette.snowRoof,
+      );
+      snowCollar.rotation.x = Math.PI / 2;
+      snowCollar.position.y = y - height * 0.24;
+      group.add(snowCollar);
     }
 
-    // Instanced vermilion + frosted-glass ornaments spiralling up the tree
-    const ornamentCount = 36;
-    const orbGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.22, 12, 10));
-    const vermilionOrbs = new THREE.InstancedMesh(orbGeo, palette.vermilionGloss, ornamentCount / 2);
-    const glassOrbs = new THREE.InstancedMesh(orbGeo, palette.frostedGlass, ornamentCount / 2);
+    // 144 glowing warm-gold spiral fairy light micro-bulbs wrapping the entire tree
+    const fairyCount = 144;
+    const bulbGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.075, 8, 6));
+    const fairyMesh = new THREE.InstancedMesh(bulbGeo, palette.fairyLights, fairyCount);
     const dummy = new THREE.Object3D();
 
+    for (let i = 0; i < fairyCount; i++) {
+      const t = i / (fairyCount - 1);
+      const y = 1.95 + t * 8.15;
+      const radius = (1 - t) * 3.52 + 0.42;
+      const angle = t * Math.PI * 14;
+      dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+      dummy.scale.setScalar(0.85 + (i % 3) * 0.18);
+      dummy.updateMatrix();
+      fairyMesh.setMatrixAt(i, dummy.matrix);
+    }
+    fairyMesh.instanceMatrix.needsUpdate = true;
+    group.add(fairyMesh);
+
+    // 48 instanced metallic holiday baubles (vermilion lacquer, brushed gold, frosted glass)
+    const ornamentCount = 48;
+    const orbGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.21, 14, 12));
+    const vermilionOrbs = new THREE.InstancedMesh(orbGeo, palette.vermilionGloss, 16);
+    const goldOrbs = new THREE.InstancedMesh(orbGeo, palette.goldMetallic, 16);
+    const glassOrbs = new THREE.InstancedMesh(orbGeo, palette.frostedGlass, 16);
+
     let vIdx = 0;
+    let mIdx = 0;
     let gIdx = 0;
     for (let i = 0; i < ornamentCount; i++) {
       const t = i / ornamentCount;
-      const y = 2.5 + t * 7.1;
-      const radius = (1 - t) * 3.1 + 0.55;
-      const angle = i * 1.15;
+      const y = 2.15 + t * 7.6;
+      const radius = (1 - t) * 3.45 + 0.46;
+      const angle = i * 1.48;
       dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-      dummy.scale.setScalar(0.85 + (i % 3) * 0.15);
+      dummy.scale.setScalar(0.82 + (i % 3) * 0.16);
       dummy.updateMatrix();
 
-      if (i % 2 === 0 && vIdx < ornamentCount / 2) {
+      if (i % 3 === 0 && vIdx < 16) {
         vermilionOrbs.setMatrixAt(vIdx++, dummy.matrix);
-      } else if (gIdx < ornamentCount / 2) {
+      } else if (i % 3 === 1 && mIdx < 16) {
+        goldOrbs.setMatrixAt(mIdx++, dummy.matrix);
+      } else if (gIdx < 16) {
         glassOrbs.setMatrixAt(gIdx++, dummy.matrix);
       }
     }
     vermilionOrbs.instanceMatrix.needsUpdate = true;
+    goldOrbs.instanceMatrix.needsUpdate = true;
     glassOrbs.instanceMatrix.needsUpdate = true;
-    group.add(vermilionOrbs, glassOrbs);
+    group.add(vermilionOrbs, goldOrbs, glassOrbs);
 
-    // Signature glossy vermilion 3D Asterisk/North-Star topper (matches brand mark)
+    // Festive wrapped gift boxes clustered around the stone planter base
+    const giftSpecs: Array<[number, number, number, number, number, number]> = [
+      [1.8, 1.15, 2.2, 0.72, 0.56, 0.72],
+      [-2.0, 1.1, 1.9, 0.68, 0.52, 0.62],
+      [2.4, 1.08, -1.6, 0.62, 0.48, 0.62],
+      [-1.7, 1.12, -2.1, 0.76, 0.58, 0.64],
+      [0.3, 1.05, 2.55, 0.58, 0.46, 0.58],
+      [-0.6, 1.16, -2.4, 0.64, 0.62, 0.64],
+    ];
+    for (let i = 0; i < giftSpecs.length; i++) {
+      const [gx, gy, gz, gw, gh, gd] = giftSpecs[i]!;
+      const wrapMat =
+        i % 3 === 0 ? palette.vermilionGloss : i % 3 === 1 ? palette.evergreenDeep : palette.creamWall;
+      const ribMat = i % 2 === 0 ? palette.goldMetallic : palette.vermilionGloss;
+
+      const box = new THREE.Mesh(
+        this.tracker.trackGeometry(new THREE.BoxGeometry(gw, gh, gd)),
+        wrapMat,
+      );
+      box.position.set(gx, gy, gz);
+      box.rotation.y = i * 0.65;
+      box.castShadow = true;
+
+      const rib1 = new THREE.Mesh(
+        this.tracker.trackGeometry(new THREE.BoxGeometry(gw + 0.04, gh + 0.03, 0.1)),
+        ribMat,
+      );
+      const rib2 = new THREE.Mesh(
+        this.tracker.trackGeometry(new THREE.BoxGeometry(0.1, gh + 0.03, gd + 0.04)),
+        ribMat,
+      );
+      box.add(rib1, rib2);
+      group.add(box);
+    }
+
+    // Signature glossy vermilion & gold 3D Asterisk/North-Star topper with warm halo
     const topper = new THREE.Group();
-    topper.position.y = 11.4;
-    const barGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.18, 1.45, 6, 12));
+    topper.position.y = 11.7;
+    const barGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.16, 1.48, 8, 16));
     for (let i = 0; i < 3; i++) {
       const bar = new THREE.Mesh(barGeo, palette.vermilionGloss);
       bar.rotation.z = (i * Math.PI) / 3;
       topper.add(bar);
     }
     const core = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.SphereGeometry(0.32, 12, 12)),
-      palette.windowGlow,
+      this.tracker.trackGeometry(new THREE.SphereGeometry(0.32, 16, 16)),
+      palette.lampGlassGlow,
     );
     topper.add(core);
+    this.addGlowHalo(topper, tex, 0, 0, 0, 4.4, 0xffd27a, 0.72);
+
     this.treeTopper = topper;
     group.add(topper);
 
     this.root.add(group);
   }
 
-  private buildSignpostRing(
+  private buildPlazaBenchesAndSignposts(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
   ): void {
+    // 4 Cozy alpine timber & wrought-iron park benches around the cobblestone plaza
+    const benchAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+    const seatGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(2.1, 0.12, 0.62));
+    const backGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(2.1, 0.44, 0.1));
+    const legGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.12, 0.48, 0.56));
+
+    for (const ang of benchAngles) {
+      const bench = new THREE.Group();
+      bench.position.set(Math.cos(ang) * 8.2, 0.12, Math.sin(ang) * 8.2);
+      bench.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang));
+
+      const seat = new THREE.Mesh(seatGeo, palette.warmTimber);
+      seat.position.y = 0.48;
+      seat.castShadow = true;
+
+      const back = new THREE.Mesh(backGeo, palette.warmTimber);
+      back.position.set(0, 0.78, -0.26);
+      back.rotation.x = -0.16;
+      back.castShadow = true;
+
+      const legL = new THREE.Mesh(legGeo, palette.wroughtIron);
+      legL.position.set(-0.82, 0.24, 0);
+      const legR = new THREE.Mesh(legGeo, palette.wroughtIron);
+      legR.position.set(0.82, 0.24, 0);
+
+      bench.add(seat, back, legL, legR);
+      this.root.add(bench);
+    }
+
+    // 4 Wooden wayfinding signposts placed neatly beside walkways (never blocking spawn vista!)
     const postGroup = new THREE.Group();
     postGroup.name = 'PlazaSignposts';
 
     const positions: Array<[number, number, number]> = [
-      [0, -10.5, 0],
-      [9.5, -5.5, -Math.PI * 0.35],
-      [-9.5, -5.5, Math.PI * 0.35],
-      [0, 10.5, Math.PI],
+      [-3.3, -10.0, 0.18],
+      [9.8, -3.4, -Math.PI * 0.35],
+      [-9.8, -3.4, Math.PI * 0.35],
+      [3.3, 10.0, -0.32],
     ];
 
-    const poleGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.11, 0.13, 2.6, 8));
-    const armGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.5, 0.34, 0.08));
-    const capGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.16, 8, 8));
+    const baseGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.24, 0.3, 0.32, 8));
+    const poleGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.1, 0.13, 2.75, 10));
+    const armGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.55, 0.34, 0.09));
+    const capGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.16, 10, 10));
 
     for (const [x, z, rotY] of positions) {
       const sign = new THREE.Group();
       sign.position.set(x, 0, z);
       sign.rotation.y = rotY;
 
-      const pole = new THREE.Mesh(poleGeo, palette.warmTimber);
-      pole.position.y = 1.3;
+      const pedestal = new THREE.Mesh(baseGeo, palette.stone);
+      pedestal.position.y = 0.16;
+
+      const pole = new THREE.Mesh(poleGeo, palette.darkTimber);
+      pole.position.y = 1.4;
       pole.castShadow = true;
 
       const armTop = new THREE.Mesh(armGeo, palette.creamWall);
-      armTop.position.set(0.32, 2.2, 0);
+      armTop.position.set(0.32, 2.28, 0);
       armTop.castShadow = true;
 
-      const armLower = new THREE.Mesh(armGeo, palette.evergreen);
-      armLower.position.set(-0.28, 1.72, 0);
+      const armLower = new THREE.Mesh(armGeo, palette.evergreenDeep);
+      armLower.position.set(-0.28, 1.8, 0);
       armLower.rotation.y = 0.35;
       armLower.castShadow = true;
 
       const cap = new THREE.Mesh(capGeo, palette.vermilionGloss);
-      cap.position.y = 2.65;
+      cap.position.y = 2.84;
 
-      sign.add(pole, armTop, armLower, cap);
+      sign.add(pedestal, pole, armTop, armLower, cap);
       postGroup.add(sign);
     }
 
@@ -474,138 +807,292 @@ export class VillagePlazaScene implements WorldScene {
 
   private buildLetterHouseLandmark(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
   ): void {
     const spec = getLandmarkById('letter-house');
     const group = new THREE.Group();
     group.name = 'Landmark_LetterHouse';
     group.position.set(spec.position.x, spec.position.y, spec.position.z);
 
-    // Cream cottage body
+    // Dressed stone foundation plinth
+    const foundation = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(8.6, 0.55, 6.6)),
+      palette.stone,
+    );
+    foundation.position.y = 0.275;
+    foundation.receiveShadow = true;
+    group.add(foundation);
+
+    // Cream ashlar cottage walls
     const body = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(8.2, 4.2, 6.2)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(8.2, 4.1, 6.2)),
       palette.creamWall,
     );
-    body.position.y = 2.1;
+    body.position.y = 2.5;
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
 
-    // Pitched deep evergreen roof + snow trim
+    // Architectural dark timber corner pilasters & eave beams
+    const cornerGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.32, 4.2, 0.32));
+    for (const [cx, cz] of [
+      [-4.05, 3.05],
+      [4.05, 3.05],
+      [-4.05, -3.05],
+      [4.05, -3.05],
+    ] as const) {
+      const beam = new THREE.Mesh(cornerGeo, palette.darkTimber);
+      beam.position.set(cx, 2.5, cz);
+      group.add(beam);
+    }
+
+    // Steep snow-draped evergreen pitched roof + snow cap eaves
     const roof = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.ConeGeometry(6.4, 3.4, 4)),
+      this.tracker.trackGeometry(new THREE.ConeGeometry(6.7, 3.6, 4)),
       palette.evergreenDeep,
     );
-    roof.position.y = 5.85;
+    roof.position.y = 6.25;
     roof.rotation.y = Math.PI / 4;
     roof.scale.set(1.06, 1, 0.85);
     roof.castShadow = true;
     group.add(roof);
 
-    // Warm arched study doorway & glowing windows
+    const roofSnow = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.ConeGeometry(6.42, 3.45, 4)),
+      palette.snowRoof,
+    );
+    roofSnow.position.y = 6.42;
+    roofSnow.rotation.y = Math.PI / 4;
+    roofSnow.scale.set(1.03, 0.96, 0.82);
+    group.add(roofSnow);
+
+    // Warm stone chimney
+    const chimney = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(1.05, 3.4, 1.05)),
+      palette.stone,
+    );
+    chimney.position.set(-2.5, 6.1, -1.4);
+    chimney.castShadow = true;
+    group.add(chimney);
+
+    // Carved timber front door + brass handle + porch roof canopy
+    const doorFrame = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(1.9, 2.75, 0.22)),
+      palette.darkTimber,
+    );
+    doorFrame.position.set(0, 1.65, 3.12);
+    group.add(doorFrame);
+
     const door = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(1.6, 2.5, 0.25)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(1.55, 2.5, 0.26)),
       palette.warmTimber,
     );
-    door.position.set(0, 1.25, 3.12);
+    door.position.set(0, 1.58, 3.15);
     group.add(door);
 
-    const winGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.4, 1.4, 0.16));
-    for (const wx of [-2.4, 2.4]) {
+    const doorknob = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.SphereGeometry(0.08, 10, 8)),
+      palette.brass,
+    );
+    doorknob.position.set(0.54, 1.48, 3.34);
+    group.add(doorknob);
+
+    // Mullioned candlelit cottage windows with snow-dusted sills & timber shutters
+    const winGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.45, 1.45, 0.16));
+    const sillGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.75, 0.18, 0.34));
+    const shutterGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.32, 1.45, 0.1));
+
+    for (const wx of [-2.55, 2.55]) {
       const win = new THREE.Mesh(winGeo, palette.windowGlow);
-      win.position.set(wx, 2.3, 3.12);
+      win.position.set(wx, 2.55, 3.13);
       group.add(win);
+
+      const sill = new THREE.Mesh(sillGeo, palette.snowRoof);
+      sill.position.set(wx, 1.78, 3.22);
+      group.add(sill);
+
+      for (const sx of [-0.92, 0.92]) {
+        const shutter = new THREE.Mesh(shutterGeo, palette.evergreenDeep);
+        shutter.position.set(wx + sx, 2.55, 3.16);
+        group.add(shutter);
+      }
+
+      this.addGlowHalo(group, tex, wx, 2.55, 3.45, 3.0, 0xffc266, 0.42);
     }
 
-    // Iconic vermilion wax-seal emblem above Letter House entrance
+    // Iconic embossed vermilion & brass wax-seal emblem above Letter House entrance
+    const sealRing = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.68, 0.075, 12, 28)),
+      palette.goldMetallic,
+    );
+    sealRing.position.set(0, 3.72, 3.24);
+    group.add(sealRing);
+
     const seal = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.65, 0.65, 0.18, 20)),
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 24)),
       palette.vermilionGloss,
     );
     seal.rotation.x = Math.PI / 2;
-    seal.position.set(0, 3.45, 3.22);
+    seal.position.set(0, 3.72, 3.22);
     group.add(seal);
 
-    // Porch landing
+    // Stone porch landing + twin timber canopy columns + warm hanging porch lantern
     const porch = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(3.6, 0.35, 1.8)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(4.0, 0.38, 2.0)),
       palette.stone,
     );
-    porch.position.set(0, 0.17, 3.9);
+    porch.position.set(0, 0.19, 4.0);
     porch.receiveShadow = true;
     group.add(porch);
+
+    const porchPostGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.11, 0.13, 2.8, 10));
+    for (const px of [-1.65, 1.65]) {
+      const col = new THREE.Mesh(porchPostGeo, palette.darkTimber);
+      col.position.set(px, 1.7, 4.75);
+      col.castShadow = true;
+      group.add(col);
+    }
+
+    const porchCanopy = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(4.2, 0.28, 2.15)),
+      palette.snowRoof,
+    );
+    porchCanopy.position.set(0, 3.15, 4.05);
+    porchCanopy.rotation.x = 0.12;
+    group.add(porchCanopy);
+
+    const porchBulb = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.SphereGeometry(0.15, 12, 10)),
+      palette.lampGlassGlow,
+    );
+    porchBulb.position.set(0, 2.75, 4.55);
+    group.add(porchBulb);
+    this.addGlowHalo(group, tex, 0, 2.75, 4.55, 1.9, 0xffca70, 0.42);
 
     this.root.add(group);
   }
 
   private buildObservatoryLandmark(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
   ): void {
     const spec = getLandmarkById('new-years-observatory');
     const group = new THREE.Group();
     group.name = 'Landmark_Observatory';
     group.position.set(spec.position.x, spec.position.y, spec.position.z);
 
-    // Fitted circular stone terrace plinth (never extends into walkable ground)
+    // Fitted circular dressed-stone terrace plinth
     const plinth = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(5.2, 5.8, 0.55, 28)),
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(5.2, 5.8, 0.58, 36)),
       palette.stone,
     );
-    plinth.position.y = 0.275;
+    plinth.position.y = 0.29;
     plinth.receiveShadow = true;
     group.add(plinth);
 
-    // Cylindrical stone tower
+    // Cylindrical ashlar limestone tower
     const tower = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(3.6, 4.1, 4.6, 24)),
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(3.6, 4.1, 4.7, 32)),
       palette.creamWall,
     );
-    tower.position.y = 2.8;
+    tower.position.y = 2.85;
     tower.castShadow = true;
     tower.receiveShadow = true;
     group.add(tower);
 
-    // Brass observation balcony ring
-    const ring = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.TorusGeometry(3.8, 0.22, 10, 32)),
+    // 8 carved stone pilasters ringing the tower exterior
+    const pilasterGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.42, 4.65, 0.34));
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + 0.2;
+      const pilaster = new THREE.Mesh(pilasterGeo, palette.stone);
+      pilaster.position.set(Math.cos(ang) * 3.85, 2.85, Math.sin(ang) * 3.85);
+      pilaster.rotation.y = -ang;
+      group.add(pilaster);
+    }
+
+    // Ornate brass observation balcony deck + vertical brass balustrade rail
+    const deckRing = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(4.15, 3.85, 0.24, 36)),
+      palette.stone,
+    );
+    deckRing.position.y = 5.15;
+    group.add(deckRing);
+
+    const handrail = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(4.02, 0.08, 10, 40)),
       palette.brass,
     );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 5.15;
-    group.add(ring);
+    handrail.rotation.x = Math.PI / 2;
+    handrail.position.y = 5.82;
+    group.add(handrail);
 
-    // Emerald rotating observatory dome with telescope slit
+    const railPostGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.035, 0.035, 0.62, 6));
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const post = new THREE.Mesh(railPostGeo, palette.brass);
+      post.position.set(Math.cos(ang) * 4.02, 5.5, Math.sin(ang) * 4.02);
+      group.add(post);
+    }
+
+    // Ribbed emerald rotating observatory dome + brass telescope & optical lens
     const dome = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.SphereGeometry(3.45, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2)),
+      this.tracker.trackGeometry(
+        new THREE.SphereGeometry(3.48, 32, 18, 0, Math.PI * 2, 0, Math.PI / 2),
+      ),
       palette.evergreenDeep,
     );
-    dome.position.y = 5.1;
+    dome.position.y = 5.2;
     dome.castShadow = true;
 
-    const telescope = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.32, 0.44, 3.6, 12)),
+    const domeRib = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(3.5, 0.08, 8, 32, Math.PI)),
       palette.brass,
     );
-    telescope.position.set(0, 1.8, 2.2);
+    domeRib.rotation.y = Math.PI / 2;
+    dome.add(domeRib);
+
+    const telescope = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.3, 0.44, 3.7, 16)),
+      palette.brass,
+    );
+    telescope.position.set(0, 1.85, 2.2);
     telescope.rotation.x = Math.PI * 0.28;
     dome.add(telescope);
+
+    const lens = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 16)),
+      palette.frostedGlass,
+    );
+    lens.position.y = 1.86;
+    telescope.add(lens);
 
     this.observatoryDome = dome;
     group.add(dome);
 
-    // Glowing countdown clock beacon panel mounted cleanly on the plaza-facing exterior wall
+    // Readable brass-framed 2027 Countdown architectural plaque facing the plaza
     const beaconFrame = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(2.7, 1.05, 0.24)),
-      palette.evergreenDeep,
+      this.tracker.trackGeometry(new THREE.BoxGeometry(2.85, 1.15, 0.24)),
+      palette.brass,
     );
-    beaconFrame.position.set(-2.9, 3.2, 2.9);
+    beaconFrame.position.set(-2.95, 3.25, 2.95);
     beaconFrame.rotation.y = -Math.PI * 0.25;
     group.add(beaconFrame);
 
-    const beacon = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(2.35, 0.72, 0.1)),
-      palette.emeraldBright,
+    const plaqueMat = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: tex.observatoryPlaqueMap,
+        emissive: 0x62f5a8,
+        emissiveMap: tex.observatoryPlaqueMap,
+        emissiveIntensity: 0.72,
+        roughness: 0.22,
+      }),
     );
-    beacon.position.set(-2.99, 3.2, 2.99);
+    const beacon = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(2.58, 0.92, 0.1)),
+      plaqueMat,
+    );
+    beacon.position.set(-3.04, 3.25, 3.04);
     beacon.rotation.y = -Math.PI * 0.25;
     group.add(beacon);
 
@@ -614,6 +1101,7 @@ export class VillagePlazaScene implements WorldScene {
 
   private buildCozyCabinLandmark(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
   ): void {
     const spec = getLandmarkById('cozy-cabin');
     const group = new THREE.Group();
@@ -621,49 +1109,102 @@ export class VillagePlazaScene implements WorldScene {
     group.position.set(spec.position.x, spec.position.y, spec.position.z);
     group.rotation.y = Math.PI * 0.42;
 
+    // Stone foundation
+    const base = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(7.2, 0.45, 6.2)),
+      palette.stone,
+    );
+    base.position.y = 0.225;
+    base.receiveShadow = true;
+    group.add(base);
+
+    // Cedar log cabin walls + projecting corner log ends
     const cabin = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(6.8, 3.4, 5.8)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(6.8, 3.35, 5.8)),
       palette.warmTimber,
     );
-    cabin.position.y = 1.7;
+    cabin.position.y = 2.05;
     cabin.castShadow = true;
     cabin.receiveShadow = true;
     group.add(cabin);
 
+    const cornerLogGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.18, 0.18, 3.4, 10));
+    for (const [cx, cz] of [
+      [-3.45, 2.95],
+      [3.45, 2.95],
+      [-3.45, -2.95],
+      [3.45, -2.95],
+    ] as const) {
+      const log = new THREE.Mesh(cornerLogGeo, palette.darkTimber);
+      log.position.set(cx, 2.05, cz);
+      group.add(log);
+    }
+
+    // Thick snow-blanketed alpine chalet roof
     const roof = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.ConeGeometry(5.5, 3.2, 4)),
-      palette.snow,
+      this.tracker.trackGeometry(new THREE.ConeGeometry(5.85, 3.25, 4)),
+      palette.snowRoof,
     );
-    roof.position.y = 4.9;
+    roof.position.y = 5.2;
     roof.rotation.y = Math.PI / 4;
     roof.castShadow = true;
     group.add(roof);
 
-    // Stone chimney
+    // River-stone chimney with animated rising warm hearth smoke wisps
     const chimney = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(1.1, 4.4, 1.1)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(1.15, 4.6, 1.15)),
       palette.stone,
     );
-    chimney.position.set(-2.1, 4.2, -1.2);
+    chimney.position.set(-2.1, 4.35, -1.2);
     chimney.castShadow = true;
     group.add(chimney);
 
-    // Animated warm fireplace window glow
+    const smokeGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.36, 10, 8));
+    for (let i = 0; i < 4; i++) {
+      const smokeMat = this.tracker.trackMaterial(
+        new THREE.MeshBasicMaterial({
+          color: 0xe6efe9,
+          transparent: true,
+          opacity: 0.18,
+          depthWrite: false,
+        }),
+      );
+      const puff = new THREE.Mesh(smokeGeo, smokeMat);
+      puff.position.set(-2.1, 6.8 + i * 0.7, -1.2);
+      this.chimneySmokePuffs.push(puff);
+      group.add(puff);
+    }
+
+    // Warm animated mullioned fireplace hearth window + glowing snow reflection pool
     const hearthMat = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xffc680,
-        emissive: 0xff6b2b,
-        emissiveIntensity: 1.65,
-        roughness: 0.25,
+        color: 0xffd190,
+        map: tex.hearthWindowMap,
+        emissive: 0xff6b26,
+        emissiveMap: tex.hearthWindowMap,
+        emissiveIntensity: 1.75,
+        roughness: 0.22,
       }),
     );
     const hearthWin = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(2.2, 1.4, 0.18)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(2.35, 1.48, 0.18)),
       hearthMat,
     );
-    hearthWin.position.set(0, 1.85, 2.95);
+    hearthWin.position.set(0, 2.0, 2.95);
     this.hearthGlow = hearthWin;
     group.add(hearthWin);
+    this.addGlowHalo(group, tex, 0, 2.0, 3.35, 3.8, 0xff8a3d, 0.5);
+
+    // Stacked firewood pile by cabin corner
+    const splitLogGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.11, 0.11, 0.78, 8));
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 4; col++) {
+        const log = new THREE.Mesh(splitLogGeo, palette.darkTimber);
+        log.rotation.x = Math.PI / 2;
+        log.position.set(2.2 + col * 0.24, 0.56 + row * 0.2, 3.22);
+        group.add(log);
+      }
+    }
 
     this.root.add(group);
   }
@@ -678,94 +1219,140 @@ export class VillagePlazaScene implements WorldScene {
     group.rotation.y = -Math.PI * 0.42;
 
     const hall = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(7.0, 3.8, 5.6)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(7.0, 3.9, 5.6)),
       palette.creamWall,
     );
-    hall.position.y = 1.9;
+    hall.position.y = 1.95;
     hall.castShadow = true;
     hall.receiveShadow = true;
     group.add(hall);
 
     const roof = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(7.6, 0.6, 6.2)),
-      palette.evergreen,
+      this.tracker.trackGeometry(new THREE.BoxGeometry(7.6, 0.5, 6.2)),
+      palette.evergreenDeep,
     );
-    roof.position.y = 4.05;
+    roof.position.y = 4.1;
     roof.castShadow = true;
     group.add(roof);
 
-    // Festive sculptural gift boxes displayed out front
-    const boxGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.1, 1.1, 1.1));
-    const ribbonGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.16, 0.22, 1.16));
-    const boxOffsets: Array<[number, number, number]> = [
-      [-1.8, 0.55, 3.4],
-      [1.8, 0.55, 3.4],
-      [1.8, 1.5, 3.4],
-    ];
+    const snowCap = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(7.45, 0.24, 6.05)),
+      palette.snowRoof,
+    );
+    snowCap.position.y = 4.44;
+    group.add(snowCap);
 
-    for (const [bx, by, bz] of boxOffsets) {
-      const box = new THREE.Mesh(boxGeo, palette.evergreenDeep);
-      box.position.set(bx, by, bz);
-      box.castShadow = true;
-      const ribbon = new THREE.Mesh(ribbonGeo, palette.vermilionGloss);
-      ribbon.position.set(bx, by, bz);
-      group.add(box, ribbon);
+    // Striped festive vermilion & cream shop awning over showcase window
+    for (let i = 0; i < 6; i++) {
+      const stripe = new THREE.Mesh(
+        this.tracker.trackGeometry(new THREE.BoxGeometry(0.62, 0.16, 1.15)),
+        i % 2 === 0 ? palette.vermilionGloss : palette.creamWall,
+      );
+      stripe.position.set(-1.55 + i * 0.62, 3.15, 3.25);
+      stripe.rotation.x = 0.28;
+      group.add(stripe);
     }
 
+    // Glowing mullioned toyshop showcase window
     const displayWindow = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(3.2, 1.5, 0.16)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(3.4, 1.65, 0.16)),
       palette.windowGlow,
     );
-    displayWindow.position.set(0, 2.0, 2.85);
+    displayWindow.position.set(0, 2.0, 2.86);
     group.add(displayWindow);
+
+    // Sculptural ribboned gift stacks flanking the entrance
+    const boxGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.08, 1.08, 1.08));
+    const ribbonH = this.tracker.trackGeometry(new THREE.BoxGeometry(1.14, 0.2, 1.14));
+    const ribbonV = this.tracker.trackGeometry(new THREE.BoxGeometry(0.2, 1.14, 1.14));
+    const boxOffsets: Array<[number, number, number, boolean]> = [
+      [-2.15, 0.54, 3.4, true],
+      [2.15, 0.54, 3.4, false],
+      [2.15, 1.48, 3.4, true],
+    ];
+
+    for (const [bx, by, bz, isGreen] of boxOffsets) {
+      const box = new THREE.Mesh(boxGeo, isGreen ? palette.evergreenDeep : palette.vermilionGloss);
+      box.position.set(bx, by, bz);
+      box.castShadow = true;
+      const r1 = new THREE.Mesh(ribbonH, isGreen ? palette.vermilionGloss : palette.goldMetallic);
+      const r2 = new THREE.Mesh(ribbonV, isGreen ? palette.vermilionGloss : palette.goldMetallic);
+      box.add(r1, r2);
+      group.add(box);
+    }
 
     this.root.add(group);
   }
 
   private buildWishingGardenLandmark(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
   ): void {
     const spec = getLandmarkById('wishing-garden');
     const group = new THREE.Group();
     group.name = 'Landmark_WishingGarden';
     group.position.set(spec.position.x, spec.position.y, spec.position.z);
 
-    // Circular stone garden terrace
+    // Carved circular stone garden terrace + brass inlay ring
     const terrace = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(4.4, 4.7, 0.28, 28)),
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(4.45, 4.75, 0.3, 36)),
       palette.stone,
     );
-    terrace.position.y = 0.14;
+    terrace.position.y = 0.15;
     terrace.receiveShadow = true;
     group.add(terrace);
 
-    // Central frosted-glass wishing well
-    const well = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(1.35, 1.5, 1.25, 20)),
+    // Stone & frosted-crystal wishing well with arched timber shingle canopy
+    const wellRim = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(1.42, 1.56, 1.15, 24)),
+      palette.stone,
+    );
+    wellRim.position.y = 0.85;
+    wellRim.castShadow = true;
+    group.add(wellRim);
+
+    const wellGlowPool = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(1.18, 1.18, 0.12, 20)),
       palette.frostedGlass,
     );
-    well.position.y = 0.9;
-    group.add(well);
+    wellGlowPool.position.y = 1.4;
+    group.add(wellGlowPool);
 
-    // Archway framing the well
     const arch = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.TorusGeometry(2.6, 0.2, 10, 28, Math.PI)),
+      this.tracker.trackGeometry(new THREE.TorusGeometry(2.65, 0.18, 12, 32, Math.PI)),
       palette.evergreen,
     );
-    arch.position.y = 1.6;
+    arch.position.y = 1.65;
     arch.rotation.y = Math.PI * 0.25;
     group.add(arch);
 
-    // Orbiting cluster of glowing wish stars above the well
+    // Orbiting cluster of glowing wish stars with soft additive radiance
     const starCluster = new THREE.Group();
-    starCluster.position.y = 3.2;
-    const starGeo = this.tracker.trackGeometry(new THREE.OctahedronGeometry(0.24, 0));
-    for (let i = 0; i < 8; i++) {
-      const angle = (i / 8) * Math.PI * 2;
-      const radius = 1.45 + (i % 2) * 0.55;
-      const star = new THREE.Mesh(starGeo, i % 3 === 0 ? palette.vermilionGloss : palette.windowGlow);
-      star.position.set(Math.cos(angle) * radius, (i % 3) * 0.35, Math.sin(angle) * radius);
+    starCluster.position.y = 3.35;
+    const starGeo = this.tracker.trackGeometry(new THREE.OctahedronGeometry(0.22, 0));
+    for (let i = 0; i < 9; i++) {
+      const angle = (i / 9) * Math.PI * 2;
+      const radius = 1.4 + (i % 2) * 0.58;
+      const sx = Math.cos(angle) * radius;
+      const sy = (i % 3) * 0.36;
+      const sz = Math.sin(angle) * radius;
+      const isVermilion = i % 3 === 0;
+      const star = new THREE.Mesh(
+        starGeo,
+        isVermilion ? palette.vermilionGloss : palette.lampGlassGlow,
+      );
+      star.position.set(sx, sy, sz);
       starCluster.add(star);
+      this.addGlowHalo(
+        starCluster,
+        tex,
+        sx,
+        sy,
+        sz,
+        1.5,
+        isVermilion ? 0xff7a4d : 0xffe099,
+        0.58,
+      );
     }
     this.wishingStars = starCluster;
     group.add(starCluster);
@@ -775,6 +1362,7 @@ export class VillagePlazaScene implements WorldScene {
 
   private buildKindnessSquareLandmark(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
   ): void {
     const spec = getLandmarkById('kindness-square');
     const group = new THREE.Group();
@@ -783,49 +1371,74 @@ export class VillagePlazaScene implements WorldScene {
     group.rotation.y = -Math.PI * 0.25;
 
     const deck = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(6.8, 0.3, 4.8)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(6.8, 0.32, 4.8)),
       palette.stone,
     );
-    deck.position.y = 0.15;
+    deck.position.y = 0.16;
     deck.receiveShadow = true;
     group.add(deck);
 
-    // Four pavilion timber pillars
-    const pillarGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.18, 0.2, 3.6, 10));
+    // Four carved timber-and-stone pavilion pillars
+    const pillarGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.18, 0.22, 3.6, 12));
+    const plinthGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.55, 0.5, 0.55));
     for (const [px, pz] of [
       [-2.8, -1.8],
       [2.8, -1.8],
       [-2.8, 1.8],
       [2.8, 1.8],
     ] as const) {
+      const pBase = new THREE.Mesh(plinthGeo, palette.stone);
+      pBase.position.set(px, 0.55, pz);
       const pillar = new THREE.Mesh(pillarGeo, palette.warmTimber);
-      pillar.position.set(px, 2.0, pz);
+      pillar.position.set(px, 2.05, pz);
       pillar.castShadow = true;
-      group.add(pillar);
+      group.add(pBase, pillar);
     }
 
-    // Evergreen canopy roof
+    // Snow-topped evergreen canopy roof + warm hanging lantern bulbs
     const canopy = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(7.2, 0.42, 5.2)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(7.3, 0.4, 5.3)),
       palette.evergreenDeep,
     );
     canopy.position.y = 3.95;
     canopy.castShadow = true;
     group.add(canopy);
 
-    // Illuminated Gratitude Board panel
+    const canopySnow = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(7.15, 0.2, 5.15)),
+      palette.snowRoof,
+    );
+    canopySnow.position.y = 4.24;
+    group.add(canopySnow);
+
+    const bulbGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.14, 10, 8));
+    for (const bx of [-1.8, 0, 1.8]) {
+      const bulb = new THREE.Mesh(bulbGeo, palette.lampGlassGlow);
+      bulb.position.set(bx, 3.55, 1.75);
+      group.add(bulb);
+      this.addGlowHalo(group, tex, bx, 3.55, 1.75, 1.8, 0xffd27a, 0.52);
+    }
+
+    // Timber-framed illuminated Gratitude Board panel
+    const boardFrame = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(4.5, 2.4, 0.22)),
+      palette.darkTimber,
+    );
+    boardFrame.position.set(0, 1.9, -1.6);
+    group.add(boardFrame);
+
     const board = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(4.2, 2.1, 0.22)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(4.15, 2.05, 0.26)),
       palette.creamWall,
     );
-    board.position.set(0, 1.85, -1.6);
+    board.position.set(0, 1.9, -1.58);
     group.add(board);
 
     const headerBar = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(4.2, 0.32, 0.26)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(4.15, 0.32, 0.28)),
       palette.emeraldBright,
     );
-    headerBar.position.set(0, 2.85, -1.6);
+    headerBar.position.set(0, 2.86, -1.56);
     group.add(headerBar);
 
     this.root.add(group);
@@ -833,124 +1446,249 @@ export class VillagePlazaScene implements WorldScene {
 
   private buildMemoryLaneLandmark(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
   ): void {
     const spec = getLandmarkById('memory-lane');
     const group = new THREE.Group();
     group.name = 'Landmark_MemoryLane';
     group.position.set(spec.position.x, spec.position.y, spec.position.z);
 
-    // Frosted-glass gallery colonnade arches
-    const frameGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.45, 3.8, 0.45));
-    const glassPanelGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.7, 2.5, 0.14));
+    // Stone gallery deck
+    const deck = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(9.8, 0.26, 2.4)),
+      palette.stone,
+    );
+    deck.position.y = 0.13;
+    deck.receiveShadow = true;
+    group.add(deck);
+
+    // Brass-trimmed frosted-glass gallery colonnade arches
+    const frameGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.46, 3.85, 0.46));
+    const glassPanelGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.72, 2.55, 0.14));
+    const brassTrimGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.82, 2.66, 0.08));
 
     for (const x of [-3.4, 0, 3.4]) {
       const leftPost = new THREE.Mesh(frameGeo, palette.creamWall);
-      leftPost.position.set(x - 1.0, 1.9, 0);
+      leftPost.position.set(x - 1.0, 2.05, 0);
       leftPost.castShadow = true;
 
       const rightPost = new THREE.Mesh(frameGeo, palette.creamWall);
-      rightPost.position.set(x + 1.0, 1.9, 0);
+      rightPost.position.set(x + 1.0, 2.05, 0);
       rightPost.castShadow = true;
 
-      const panel = new THREE.Mesh(glassPanelGeo, palette.frostedGlass);
-      panel.position.set(x, 2.0, 0);
+      const trim = new THREE.Mesh(brassTrimGeo, palette.brass);
+      trim.position.set(x, 2.1, 0);
 
-      group.add(leftPost, rightPost, panel);
+      const panel = new THREE.Mesh(glassPanelGeo, palette.frostedGlass);
+      panel.position.set(x, 2.1, 0);
+
+      group.add(leftPost, rightPost, trim, panel);
+      this.addGlowHalo(group, tex, x, 2.1, 0.25, 2.2, 0xa8f2cf, 0.34);
     }
 
-    // Top lintel with vermilion time-capsule finial
+    // Snow-topped evergreen lintel + sculpted vermilion & brass time-capsule finial
     const lintel = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(9.4, 0.45, 1.1)),
-      palette.evergreen,
+      this.tracker.trackGeometry(new THREE.BoxGeometry(9.6, 0.46, 1.15)),
+      palette.evergreenDeep,
     );
-    lintel.position.y = 3.95;
+    lintel.position.y = 4.1;
     lintel.castShadow = true;
     group.add(lintel);
 
+    const lintelSnow = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(9.45, 0.18, 1.05)),
+      palette.snowRoof,
+    );
+    lintelSnow.position.y = 4.4;
+    group.add(lintelSnow);
+
     const capsuleBeacon = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.32, 0.9, 6, 12)),
+      this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.32, 0.92, 10, 16)),
       palette.vermilionGloss,
     );
-    capsuleBeacon.position.set(0, 4.75, 0);
+    capsuleBeacon.position.set(0, 5.0, 0);
     group.add(capsuleBeacon);
+
+    const capsuleRing = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.46, 0.055, 10, 24)),
+      palette.goldMetallic,
+    );
+    capsuleRing.rotation.x = Math.PI / 2;
+    capsuleRing.position.set(0, 5.0, 0);
+    group.add(capsuleRing);
 
     this.root.add(group);
   }
 
-  private buildInstancedForestAndLanterns(
+  private buildInstancedSpruceForestAndLamps(
     palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
   ): void {
-    // Instanced perimeter pine trees (2 draw calls total), strictly avoiding landmark footprints
-    const treePlacements: Array<{ x: number; z: number; scale: number; angle: number }> = [];
-    const candidateCount = 80;
+    // 1. Multi-tier instanced snow-dusted alpine spruce forest (4 draw calls for ~78 trees!)
+    const treePlacements: Array<{ x: number; y: number; z: number; scale: number; angle: number }> = [];
+    const candidateCount = 86;
     for (let i = 0; i < candidateCount; i++) {
-      const ring = i < 44 ? 39.0 + (i % 4) * 2.2 : 47.0 + (i % 3) * 2.8;
-      const angle = (i / (i < 44 ? 44 : 36)) * Math.PI * 2 + (i % 5) * 0.08;
+      const isOuter = i >= 46;
+      const ring = !isOuter ? 38.5 + (i % 4) * 2.2 : 47.5 + (i % 4) * 3.1;
+      const angle = (i / (!isOuter ? 46 : 40)) * Math.PI * 2 + (i % 5) * 0.09;
       const x = Math.cos(angle) * ring;
       const z = Math.sin(angle) * ring;
-      const scale = 0.8 + (i % 5) * 0.16;
+      const scale = 0.85 + (i % 5) * 0.17;
 
       const tooCloseToLandmark = VILLAGE_LANDMARKS.some((lm) => {
         const dist = Math.hypot(x - lm.position.x, z - lm.position.z);
-        return dist < lm.footprintRadius + 5.2;
+        return dist < lm.footprintRadius + 5.4;
       });
       if (tooCloseToLandmark) continue;
 
-      treePlacements.push({ x, z, scale, angle });
+      // Match gentle hill elevation outside r = 34m so outer spruces sit naturally on slopes
+      const dist = Math.hypot(x, z);
+      const t = Math.max(0, Math.min(1, (dist - 34) / 38));
+      const ridge =
+        (Math.sin(x * 0.085) * Math.cos(z * 0.085) * 0.5 + 0.5) * 5.8 +
+        (Math.sin(x * 0.16 - z * 0.12) * 0.5 + 0.5) * 2.4;
+      const baseY = dist > 34 ? t * t * (2.6 + ridge) - 0.2 : 0;
+
+      treePlacements.push({ x, y: baseY, z, scale, angle });
     }
 
-    const trunkGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.24, 0.36, 1.6, 6));
-    const coneGeo = this.tracker.trackGeometry(new THREE.ConeGeometry(1.85, 5.2, 7));
+    const trunkGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.24, 0.38, 1.8, 8));
+    const lowerTierGeo = this.tracker.trackGeometry(new THREE.ConeGeometry(2.15, 2.9, 9));
+    const midTierGeo = this.tracker.trackGeometry(new THREE.ConeGeometry(1.62, 2.6, 9));
+    const topTierGeo = this.tracker.trackGeometry(new THREE.ConeGeometry(1.02, 2.2, 9));
 
-    const trunks = new THREE.InstancedMesh(trunkGeo, palette.warmTimber, treePlacements.length);
-    const cones = new THREE.InstancedMesh(coneGeo, palette.evergreen, treePlacements.length);
+    const count = treePlacements.length;
+    const trunks = new THREE.InstancedMesh(trunkGeo, palette.warmTimber, count);
+    const lowerTiers = new THREE.InstancedMesh(lowerTierGeo, palette.evergreen, count);
+    const midTiers = new THREE.InstancedMesh(midTierGeo, palette.evergreen, count);
+    const topTiers = new THREE.InstancedMesh(topTierGeo, palette.evergreen, count);
+
     trunks.castShadow = true;
-    cones.castShadow = true;
-    cones.receiveShadow = true;
+    lowerTiers.castShadow = true;
+    lowerTiers.receiveShadow = true;
+    midTiers.castShadow = true;
+    topTiers.castShadow = true;
 
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < treePlacements.length; i++) {
+    for (let i = 0; i < count; i++) {
       const tree = treePlacements[i]!;
-      dummy.position.set(tree.x, 0.8 * tree.scale, tree.z);
+      dummy.rotation.set(0, tree.angle, 0);
       dummy.scale.setScalar(tree.scale);
-      dummy.rotation.y = tree.angle;
+
+      dummy.position.set(tree.x, tree.y + 0.9 * tree.scale, tree.z);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(tree.x, 3.6 * tree.scale, tree.z);
+      dummy.position.set(tree.x, tree.y + 2.55 * tree.scale, tree.z);
       dummy.updateMatrix();
-      cones.setMatrixAt(i, dummy.matrix);
+      lowerTiers.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(tree.x, tree.y + 4.1 * tree.scale, tree.z);
+      dummy.rotation.y = tree.angle + 0.4;
+      dummy.updateMatrix();
+      midTiers.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(tree.x, tree.y + 5.45 * tree.scale, tree.z);
+      dummy.rotation.y = tree.angle + 0.8;
+      dummy.updateMatrix();
+      topTiers.setMatrixAt(i, dummy.matrix);
     }
     trunks.instanceMatrix.needsUpdate = true;
-    cones.instanceMatrix.needsUpdate = true;
-    this.root.add(trunks, cones);
+    lowerTiers.instanceMatrix.needsUpdate = true;
+    midTiers.instanceMatrix.needsUpdate = true;
+    topTiers.instanceMatrix.needsUpdate = true;
+    this.root.add(trunks, lowerTiers, midTiers, topTiers);
 
-    // 24 instanced warm glowing lanterns ringing plaza & landmark paths
+    // 2. 24 Authentic Victorian cast-iron streetlamps flanking the walkways (strictly clear of all path centerlines!)
     const lanternCount = 24;
-    const postGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.08, 0.11, 2.9, 8));
-    const globeGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.24, 10, 8));
-    const posts = new THREE.InstancedMesh(postGeo, palette.evergreenDeep, lanternCount);
-    const globes = new THREE.InstancedMesh(globeGeo, palette.windowGlow, lanternCount);
+    const baseGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.18, 0.28, 0.55, 8));
+    const postGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.065, 0.1, 2.7, 10));
+    const headGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.24, 0.16, 0.42, 6));
+    const capGeo = this.tracker.trackGeometry(new THREE.ConeGeometry(0.32, 0.26, 6));
+
+    const bases = new THREE.InstancedMesh(baseGeo, palette.wroughtIron, lanternCount);
+    const posts = new THREE.InstancedMesh(postGeo, palette.wroughtIron, lanternCount);
+    const heads = new THREE.InstancedMesh(headGeo, palette.lampGlassGlow, lanternCount);
+    const caps = new THREE.InstancedMesh(capGeo, palette.brass, lanternCount);
+    posts.castShadow = true;
+
+    const poolGeo = this.tracker.trackGeometry(new THREE.PlaneGeometry(4.4, 4.4));
+    poolGeo.rotateX(-Math.PI / 2);
+    const poolMat = tex.lightPoolMap
+      ? this.tracker.trackMaterial(
+          new THREE.MeshBasicMaterial({
+            map: tex.lightPoolMap,
+            transparent: true,
+            opacity: 0.72,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          }),
+        )
+      : null;
+    const pools = poolMat ? new THREE.InstancedMesh(poolGeo, poolMat, lanternCount) : null;
+
+    // Ensure no lamp ever sits inside a radial cobblestone walkway or directly behind the spawn camera
+    const walkwayAngles = VILLAGE_LANDMARKS.filter((l) => l.id !== 'christmas-village').map((l) =>
+      Math.atan2(l.entrancePosition.z, l.entrancePosition.x),
+    );
+    const isNearWalkway = (ang: number, rad: number): boolean => {
+      const px = Math.cos(ang) * rad;
+      const pz = Math.sin(ang) * rad;
+      if (Math.abs(px) < 2.6 && pz > 8 && pz < 23) return true; // Keep south spawn vista wide open
+      return walkwayAngles.some((wAng) => {
+        const diff = Math.abs(Math.atan2(Math.sin(ang - wAng), Math.cos(ang - wAng)));
+        return diff * rad < 2.3;
+      });
+    };
 
     for (let i = 0; i < lanternCount; i++) {
-      const radius = i < 12 ? 12.2 : 18.5;
-      const angle = ((i % 12) / 12) * Math.PI * 2 + (i >= 12 ? Math.PI / 12 : 0);
+      const isInner = i < 12;
+      const radius = isInner ? 12.2 : 19.2;
+      let angle = ((i % 12) / 12) * Math.PI * 2 + Math.PI / 12;
+      if (isNearWalkway(angle, radius)) {
+        angle += isInner ? 0.16 : 0.14;
+      }
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
 
-      dummy.position.set(x, 1.45, z);
       dummy.scale.setScalar(1);
       dummy.rotation.set(0, 0, 0);
+
+      dummy.position.set(x, 0.275, z);
+      dummy.updateMatrix();
+      bases.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, 1.65, z);
       dummy.updateMatrix();
       posts.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(x, 3.05, z);
+      dummy.position.set(x, 3.16, z);
       dummy.updateMatrix();
-      globes.setMatrixAt(i, dummy.matrix);
+      heads.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, 3.48, z);
+      dummy.updateMatrix();
+      caps.setMatrixAt(i, dummy.matrix);
+
+      // Soft warm volumetric lantern halo + golden snow light pool beneath each lamp
+      this.addGlowHalo(this.root, tex, x, 3.16, z, 2.35, 0xffcd73, 0.62);
+
+      if (pools) {
+        dummy.position.set(x, 0.13, z);
+        dummy.updateMatrix();
+        pools.setMatrixAt(i, dummy.matrix);
+      }
     }
+
+    bases.instanceMatrix.needsUpdate = true;
     posts.instanceMatrix.needsUpdate = true;
-    globes.instanceMatrix.needsUpdate = true;
-    this.root.add(posts, globes);
+    heads.instanceMatrix.needsUpdate = true;
+    caps.instanceMatrix.needsUpdate = true;
+    this.root.add(bases, posts, heads, caps);
+    if (pools) {
+      pools.instanceMatrix.needsUpdate = true;
+      this.root.add(pools);
+    }
   }
 
   private buildPerimeterFence(

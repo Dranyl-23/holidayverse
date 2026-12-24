@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type {
   ActiveInteractionPrompt,
   CabinAudioMix,
@@ -95,6 +99,8 @@ export class WorldManager {
   private readonly playerController: PlayerController;
   private readonly cameraManager: CameraManager;
   private readonly interactionManager: InteractionManager;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
 
   private qualityPreset: QualityPreset;
   private reducedMotion: boolean;
@@ -129,7 +135,8 @@ export class WorldManager {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = cfg.shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio));
@@ -152,6 +159,8 @@ export class WorldManager {
       this.qualityPreset,
       this.reducedMotion,
     );
+    this.environmentManager.attachRenderer(this.renderer);
+    this.initPostProcessing(width, height);
 
     this.audioManager = new AudioManager();
 
@@ -219,7 +228,7 @@ export class WorldManager {
 
       this.registerVillageInteractables();
       this.playerController.teleport(DEFAULT_SPAWN, Math.PI);
-      this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.28);
+      this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.08);
 
       this.startLoop();
       this.callbacks.onReady?.();
@@ -238,6 +247,10 @@ export class WorldManager {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio));
     this.renderer.shadowMap.enabled = cfg.shadowsEnabled;
     this.renderer.shadowMap.needsUpdate = true;
+
+    if (this.composer) {
+      this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio));
+    }
 
     this.camera.far = cfg.farClip;
     this.camera.updateProjectionMatrix();
@@ -362,7 +375,7 @@ export class WorldManager {
           : { x: spec.entrancePosition.x, y: 0, z: spec.entrancePosition.z + 1.5 };
 
       this.playerController.teleport(spawn, 0);
-      this.cameraManager.snapFollowTo(this.playerController.getPosition(), Math.PI, 0.28);
+      this.cameraManager.snapFollowTo(this.playerController.getPosition(), Math.PI, 0.08);
     } finally {
       this.inputManager.setLocked(this.isPaused);
       this.playerController.setLocked(this.isPaused);
@@ -419,7 +432,7 @@ export class WorldManager {
     const camYaw = Math.atan2(-dx, -dz);
 
     this.playerController.teleport(spawn, faceYaw);
-    this.cameraManager.snapFollowTo(this.playerController.getPosition(), camYaw, 0.28);
+    this.cameraManager.snapFollowTo(this.playerController.getPosition(), camYaw, 0.08);
     this.interactionManager.update(
       this.playerController.getPosition(),
       this.playerController.getForwardDirection(),
@@ -437,7 +450,7 @@ export class WorldManager {
       this.physicsManager.setStaticProxies(VILLAGE_COLLIDER_PROXIES);
       this.registerVillageInteractables();
     }
-    this.renderer.render(this.threeScene, this.camera);
+    this.renderFrame();
     const snapshot = this.getMemorySnapshot();
     this.emitTelemetrySnapshot(0);
     return snapshot;
@@ -471,6 +484,12 @@ export class WorldManager {
     this.environmentManager.dispose();
     this.assetManager.dispose();
     this.audioManager.dispose();
+
+    if (this.composer) {
+      this.composer.dispose();
+      this.composer = null;
+      this.bloomPass = null;
+    }
 
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
@@ -604,6 +623,43 @@ export class WorldManager {
     this.tracker.trackCleanup(() => resizeObserver.disconnect());
   }
 
+  private initPostProcessing(width: number, height: number): void {
+    try {
+      const composer = new EffectComposer(this.renderer);
+      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, getQualityConfig(this.qualityPreset).maxPixelRatio));
+      composer.setSize(width, height);
+
+      const renderPass = new RenderPass(this.threeScene, this.camera);
+      // Selective subtle golden bloom strictly on bright lights, fairy bulbs, and glowing windows
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.21,
+        0.45,
+        0.96,
+      );
+      const outputPass = new OutputPass();
+
+      composer.addPass(renderPass);
+      composer.addPass(bloomPass);
+      composer.addPass(outputPass);
+
+      this.composer = composer;
+      this.bloomPass = bloomPass;
+    } catch {
+      this.composer = null;
+      this.bloomPass = null;
+    }
+  }
+
+  private renderFrame(): void {
+    this.renderer.info.reset();
+    if (this.qualityPreset === 'high' && this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.threeScene, this.camera);
+    }
+  }
+
   private handleResize(): void {
     if (this.isDisposed) return;
     const width = Math.max(1, this.container.clientWidth);
@@ -611,6 +667,12 @@ export class WorldManager {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    if (this.composer) {
+      this.composer.setSize(width, height);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(width, height);
+    }
   }
 
   private startLoop(): void {
@@ -673,8 +735,8 @@ export class WorldManager {
       this.environmentManager.update(dt, this.elapsedSeconds);
       this.sceneManager.update(dt, this.elapsedSeconds);
 
-      // 7. Render single frame
-      this.renderer.render(this.threeScene, this.camera);
+      // 7. Render single frame (selective bloom on High; direct fast render on Low/Medium)
+      this.renderFrame();
 
       // 8. Sample telemetry at 1 Hz
       this.frameCounter += 1;
