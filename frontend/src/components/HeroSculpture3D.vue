@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ResourceTracker } from '@/world/core/ResourceTracker';
 import { clampFrameDelta } from '@/world/core/qualityPresets';
+import { createSplitGlassStarGeometries } from '@/world/geometry/splitGlassStarGeometry';
 
 const props = defineProps<{
   reducedMotion: boolean;
@@ -21,12 +21,9 @@ let scene: THREE.Scene | null = null;
 let camera: THREE.PerspectiveCamera | null = null;
 
 let sculptureRoot: THREE.Group | null = null;
-let starCoreGroup: THREE.Group | null = null;
-let glassHaloGroup: THREE.Group | null = null;
-let goldRingMesh: THREE.Mesh | null = null;
-let emeraldOrb: THREE.Mesh | null = null;
-let goldOrb: THREE.Mesh | null = null;
-let crystalOrb: THREE.Mesh | null = null;
+let leftGlassMesh: THREE.Mesh | null = null;
+let rightGlassMesh: THREE.Mesh | null = null;
+let causticShadowMesh: THREE.Mesh | null = null;
 
 let rafId: number | null = null;
 let lastMs = 0;
@@ -41,202 +38,191 @@ let targetTiltY = 0;
 let currentTiltX = 0;
 let currentTiltY = 0;
 
-function createSculptedHaloGeometry(): THREE.TubeGeometry {
-  const points: THREE.Vector3[] = [];
-  const count = 64;
-  for (let i = 0; i < count; i++) {
-    const theta = (i / count) * Math.PI * 2;
-    const x = Math.cos(theta) * 1.78;
-    const y = Math.sin(theta) * 1.56;
-    const z = Math.sin(theta * 2) * 0.24;
-    points.push(new THREE.Vector3(x, y, z));
-  }
-  const curve = new THREE.CatmullRomCurve3(points, true, 'centripetal');
-  return new THREE.TubeGeometry(curve, 144, 0.115, 32, true);
+/**
+ * Builds a high-contrast product-photography softbox light tent baked via PMREMGenerator.
+ * Crisp white strip softboxes create razor-sharp liquid specular ribbons along the blown glass,
+ * while dark contrast flags sculpt deep ruby-amber refractive depth inside the curves.
+ */
+function createGlassStudioEnvironment(targetRenderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(targetRenderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0xf4efe8);
+
+  const addPanel = (
+    w: number,
+    h: number,
+    pos: [number, number, number],
+    colorHex: number,
+    intensity = 1,
+  ) => {
+    const col = new THREE.Color(colorHex).multiplyScalar(intensity);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }),
+    );
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.lookAt(0, 0, 0);
+    envScene.add(mesh);
+  };
+
+  // Bright overhead & upper-left photographic strip softboxes (creates liquid white reflections)
+  addPanel(14, 3.6, [-5.5, 9.5, 6.5], 0xffffff, 4.6);
+  addPanel(4.5, 13, [9.2, 5.5, 4.8], 0xfff8eb, 3.6);
+  addPanel(10, 2.8, [0, 11, -4.5], 0xffffff, 3.0);
+
+  // Warm molten-tangerine bounce strips for fiery amber inner glass glow
+  addPanel(12, 7, [0, -8.2, 4.5], 0xff7700, 2.1);
+  addPanel(8, 8, [-10, -2, 3], 0xff5900, 1.75);
+
+  // High-contrast studio negative-fill flags to sculpt deep dark-amber optical glass rim depth
+  addPanel(7, 13, [-8.5, 1.2, -5.5], 0x1a0300, 1.0);
+  addPanel(6.5, 11, [8.5, -1.8, -6.2], 0x240500, 1.0);
+  addPanel(12, 4, [0, -4.5, -8.5], 0x2e0800, 1.0);
+
+  const envTarget = pmrem.fromScene(envScene, 0.032);
+
+  envScene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.geometry.dispose();
+      if (Array.isArray(obj.material)) {
+        obj.material.forEach((m) => m.dispose());
+      } else {
+        obj.material.dispose();
+      }
+    }
+  });
+  pmrem.dispose();
+
+  tracker.trackCleanup(() => {
+    envTarget.dispose();
+    if (scene) scene.environment = null;
+  });
+
+  return envTarget.texture;
+}
+
+/**
+ * Generates a soft, warm tangerine-tinted colored glass caustic shadow texture
+ * resting naturally on the #F8F5F1 studio floor beneath the sculpture.
+ */
+function createCausticShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Wide soft peach-tangerine caustic spill
+  const outer = ctx.createRadialGradient(128, 128, 12, 128, 128, 118);
+  outer.addColorStop(0, 'rgba(255, 102, 24, 0.34)');
+  outer.addColorStop(0.45, 'rgba(255, 128, 56, 0.16)');
+  outer.addColorStop(0.75, 'rgba(210, 118, 72, 0.06)');
+  outer.addColorStop(1, 'rgba(248, 245, 241, 0)');
+  ctx.fillStyle = outer;
+  ctx.fillRect(0, 0, size, size);
+
+  // Twin subtle warm contact shadow cores under the left & right bottom tips
+  const drawSpot = (cx: number, cy: number, r: number, alpha: number) => {
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+    g.addColorStop(0, `rgba(176, 56, 12, ${alpha})`);
+    g.addColorStop(0.55, `rgba(255, 96, 20, ${alpha * 0.55})`);
+    g.addColorStop(1, 'rgba(255, 120, 48, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  drawSpot(104, 138, 48, 0.36);
+  drawSpot(160, 128, 44, 0.3);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tracker.trackTexture(tex);
 }
 
 function buildSculpture(targetScene: THREE.Scene): void {
   sculptureRoot = new THREE.Group();
   targetScene.add(sculptureRoot);
 
-  // 1. Deep, saturated museum-grade lacquered Holly Vermilion (#FF4310 under ACES tone mapping)
-  const vermilionLacquer = tracker.trackMaterial(
+  // Photorealistic fire-polished molten tangerine-amber optical blown glass (Murano look)
+  const blownGlassMaterial = tracker.trackMaterial(
     new THREE.MeshPhysicalMaterial({
-      color: 0xe62e00,
-      emissive: 0x2a0600,
-      emissiveIntensity: 0.35,
-      roughness: 0.14,
-      metalness: 0.06,
+      color: new THREE.Color(0xff9c1a),
+      transmission: 0.96,
+      opacity: 1,
+      transparent: false,
+      roughness: 0.028,
+      metalness: 0.0,
+      ior: 1.56,
+      thickness: 2.35,
+      attenuationColor: new THREE.Color(0xeb3600),
+      attenuationDistance: 0.42,
+      specularIntensity: 1.0,
+      specularColor: new THREE.Color(0xffffff),
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      reflectivity: 0.95,
-      envMapIntensity: 1.05,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 1.5,
     }),
   );
 
-  // 2. Precision Brushed Champagne Gold metallic trim
-  const champagneGold = tracker.trackMaterial(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xdcb46c,
-      roughness: 0.22,
-      metalness: 0.92,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.14,
-      envMapIntensity: 1.25,
-    }),
-  );
+  // Smooth-min SDF isosurface meshes (liquid seamless organic fillets, zero seams)
+  const { leftHalf, rightHalf } = createSplitGlassStarGeometries(66);
+  tracker.trackGeometry(leftHalf);
+  tracker.trackGeometry(rightHalf);
 
-  // 3. Satin Warm Cream Porcelain core medallion
-  const satinIvory = tracker.trackMaterial(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xf6f0e6,
-      roughness: 0.28,
-      metalness: 0.02,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.14,
-      envMapIntensity: 0.85,
-    }),
-  );
+  leftGlassMesh = new THREE.Mesh(leftHalf, blownGlassMaterial);
+  rightGlassMesh = new THREE.Mesh(rightHalf, blownGlassMaterial);
+  sculptureRoot.add(leftGlassMesh, rightGlassMesh);
 
-  // 4. Sculpted Frosted Emerald-Tinted Studio Crystal Glass (rich silhouette & depth on cream canvas)
-  const frostedEmeraldGlass = tracker.trackMaterial(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x9fd8bc,
-      emissive: 0x052e1b,
-      emissiveIntensity: 0.16,
-      roughness: 0.14,
-      metalness: 0.12,
-      transparent: true,
-      opacity: 0.46,
-      depthWrite: false,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      iridescence: 0.55,
-      iridescenceIOR: 1.38,
-      envMapIntensity: 1.25,
-    }),
-  );
-
-  // 5. Deep Lacquered Forest Evergreen accent pearl (#006034)
-  const evergreenLacquer = tracker.trackMaterial(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x005c31,
-      emissive: 0x001a0d,
-      emissiveIntensity: 0.25,
-      roughness: 0.11,
-      metalness: 0.12,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.2,
-    }),
-  );
-
-  // Core 6-point sculpted vermilion asterisk star (bold centerpiece)
-  starCoreGroup = new THREE.Group();
-  const armGeo = tracker.trackGeometry(new THREE.CapsuleGeometry(0.32, 1.72, 28, 40));
-  for (let i = 0; i < 3; i++) {
-    const arm = new THREE.Mesh(armGeo, vermilionLacquer);
-    arm.rotation.z = (i * Math.PI) / 3;
-    arm.scale.set(1, 1, 0.76);
-    starCoreGroup.add(arm);
+  // Colored tangerine glass caustic shadow resting softly on the studio floor below
+  const causticTex = createCausticShadowTexture();
+  if (causticTex) {
+    const floorGeo = tracker.trackGeometry(new THREE.PlaneGeometry(4.6, 2.2));
+    const floorMat = tracker.trackMaterial(
+      new THREE.MeshBasicMaterial({
+        map: causticTex,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    causticShadowMesh = new THREE.Mesh(floorGeo, floorMat);
+    causticShadowMesh.rotation.x = -Math.PI / 2;
+    causticShadowMesh.position.set(0.05, -1.72, 0.1);
+    targetScene.add(causticShadowMesh);
   }
 
-  // Sleek Swiss-watch champagne-gold bezel & warm porcelain center inlay
-  const bezelGeo = tracker.trackGeometry(new THREE.TorusGeometry(0.41, 0.044, 28, 72));
-  const frontBezel = new THREE.Mesh(bezelGeo, champagneGold);
-  frontBezel.position.z = 0.215;
-  starCoreGroup.add(frontBezel);
-
-  const backBezel = new THREE.Mesh(bezelGeo, champagneGold);
-  backBezel.position.z = -0.215;
-  starCoreGroup.add(backBezel);
-
-  const corePearlGeo = tracker.trackGeometry(new THREE.SphereGeometry(0.39, 40, 40));
-  const corePearl = new THREE.Mesh(corePearlGeo, satinIvory);
-  corePearl.scale.set(1, 1, 0.82);
-  starCoreGroup.add(corePearl);
-
-  sculptureRoot.add(starCoreGroup);
-
-  // Smooth architectural frosted-emerald crystal halo weaving around the star
-  glassHaloGroup = new THREE.Group();
-  const haloGeo = tracker.trackGeometry(createSculptedHaloGeometry());
-  const haloMesh = new THREE.Mesh(haloGeo, frostedEmeraldGlass);
-  glassHaloGroup.add(haloMesh);
-  glassHaloGroup.rotation.set(0.54, -0.34, 0.26);
-  sculptureRoot.add(glassHaloGroup);
-
-  // Delicate tilted champagne-gold hairline orbit
-  const goldOrbitGeo = tracker.trackGeometry(new THREE.TorusGeometry(1.94, 0.02, 18, 128));
-  goldRingMesh = new THREE.Mesh(goldOrbitGeo, champagneGold);
-  goldRingMesh.rotation.set(-0.58, 0.42, 0.16);
-  sculptureRoot.add(goldRingMesh);
-
-  // Three floating studio accent spheres (evergreen lacquer, brushed gold, smoked emerald crystal)
-  const emeraldGeo = tracker.trackGeometry(new THREE.SphereGeometry(0.24, 40, 40));
-  emeraldOrb = new THREE.Mesh(emeraldGeo, evergreenLacquer);
-  sculptureRoot.add(emeraldOrb);
-
-  const goldBeadGeo = tracker.trackGeometry(new THREE.SphereGeometry(0.145, 36, 36));
-  goldOrb = new THREE.Mesh(goldBeadGeo, champagneGold);
-  sculptureRoot.add(goldOrb);
-
-  const crystalDropGeo = tracker.trackGeometry(new THREE.SphereGeometry(0.18, 36, 36));
-  crystalOrb = new THREE.Mesh(crystalDropGeo, frostedEmeraldGlass);
-  sculptureRoot.add(crystalOrb);
-
-  // Compose iconic initial studio hero pose
+  // Set iconic diagonal 3/4 blown-glass composition matching the studio reference
   applySculpturePose(0);
 }
 
 function applySculpturePose(t: number): void {
-  if (!sculptureRoot || !starCoreGroup || !glassHaloGroup) return;
+  if (!sculptureRoot || !leftGlassMesh || !rightGlassMesh) return;
 
-  // Serene vertical breathing levitation + damped pointer parallax tilt
-  sculptureRoot.position.y = Math.sin(t * 1.05) * 0.1;
-  sculptureRoot.rotation.x = 0.1 + currentTiltX;
-  sculptureRoot.rotation.y = -0.18 + currentTiltY;
+  // Serene buoyant floating breath + iconic editorial diagonal tilt (~28° CCW) + 3/4 depth angle
+  const floatY = Math.sin(t * 1.05) * 0.09;
+  sculptureRoot.position.y = floatY;
+  sculptureRoot.rotation.z = 0.48 + Math.sin(t * 0.42) * 0.055;
+  sculptureRoot.rotation.y = -0.34 + Math.sin(t * 0.55) * 0.28 + currentTiltY;
+  sculptureRoot.rotation.x = 0.1 + Math.cos(t * 0.48) * 0.08 + currentTiltX;
 
-  // Glossy vermilion asterisk smooth sculptural sway & slow axial reveal
-  starCoreGroup.rotation.y = Math.sin(t * 0.52) * 0.42 + t * 0.14;
-  starCoreGroup.rotation.x = Math.sin(t * 0.68) * 0.13;
-  starCoreGroup.rotation.z = Math.sin(t * 0.34) * 0.16;
+  // Subtle magnetic split-gap breathing between the two blown-glass halves
+  const splitBreath = Math.sin(t * 0.92) * 0.032;
+  leftGlassMesh.position.x = -splitBreath;
+  leftGlassMesh.rotation.y = Math.sin(t * 0.72) * 0.045;
+  rightGlassMesh.position.x = splitBreath;
+  rightGlassMesh.rotation.y = -Math.sin(t * 0.72) * 0.045;
 
-  // Frosted emerald crystal halo counter-precession
-  glassHaloGroup.rotation.x = 0.54 + Math.sin(t * 0.42) * 0.16;
-  glassHaloGroup.rotation.y = -0.34 - t * 0.24;
-  glassHaloGroup.rotation.z = 0.26 + Math.cos(t * 0.36) * 0.14;
-
-  if (goldRingMesh) {
-    goldRingMesh.rotation.x = -0.58 + Math.cos(t * 0.34) * 0.12;
-    goldRingMesh.rotation.y = 0.42 + t * 0.18;
-  }
-
-  if (emeraldOrb) {
-    const a = t * 0.48 + 0.62;
-    emeraldOrb.position.set(
-      Math.cos(a) * 1.82,
-      Math.sin(a * 1.1) * 0.96,
-      Math.sin(a) * 0.78,
-    );
-  }
-
-  if (goldOrb) {
-    const a = -t * 0.6 + 3.55;
-    goldOrb.position.set(
-      Math.cos(a) * 1.92,
-      Math.sin(a) * 0.88,
-      Math.cos(a * 0.9) * 0.72,
-    );
-  }
-
-  if (crystalOrb) {
-    const a = t * 0.38 + 2.2;
-    crystalOrb.position.set(
-      Math.cos(a) * 1.56,
-      Math.sin(a) * 1.24,
-      Math.sin(a + 0.7) * 0.84,
-    );
+  // Keep floor caustic shadow breathing gently with the sculpture's float & yaw
+  if (causticShadowMesh) {
+    const scale = 1 - floatY * 0.45;
+    causticShadowMesh.scale.set(scale, scale, 1);
+    causticShadowMesh.position.x = 0.05 + currentTiltY * 0.22;
   }
 }
 
@@ -269,7 +255,7 @@ function startLoop(): void {
     lastMs = nowMs;
     elapsed += dt;
 
-    // Silky damped pointer parallax
+    // Silky damped cursor parallax
     const ease = 1 - Math.exp(-dt * 6.5);
     currentTiltX += (targetTiltX - currentTiltX) * ease;
     currentTiltY += (targetTiltY - currentTiltY) * ease;
@@ -296,10 +282,9 @@ function initThreeSculpture(): void {
 
     renderer = new THREE.WebGLRenderer({
       antialias: true,
-      alpha: true,
+      alpha: false,
       powerPreference: 'high-performance',
     });
-    renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.96;
@@ -310,44 +295,32 @@ function initThreeSculpture(): void {
     renderer.domElement.style.height = '100%';
     host.appendChild(renderer.domElement);
 
+    // Match warm page cream (#F8F5F1) natively so optical glass transmission refracts true daylight cream
     scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf8f5f1);
+    scene.environment = createGlassStudioEnvironment(renderer);
 
-    // Procedural HDR studio softbox environment for authentic lacquer, gold & glass reflections
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(roomEnv, 0.04);
-    scene.environment = envTarget.texture;
-    roomEnv.dispose();
-    pmrem.dispose();
-    tracker.trackCleanup(() => {
-      envTarget.dispose();
-      if (scene) scene.environment = null;
-    });
+    camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 40);
+    camera.position.set(0, 0.08, 6.85);
+    camera.lookAt(0, -0.05, 0);
 
-    camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
-    camera.position.set(0, 0.12, 6.45);
-    camera.lookAt(0, 0, 0);
-
-    // Sculpted editorial studio lighting preserving rich vermilion & emerald depth
-    const hemi = new THREE.HemisphereLight(0xfffaf2, 0x0f4d2e, 0.55);
-    scene.add(hemi);
-
-    const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.55);
-    keyLight.position.set(4.5, 6.0, 5.5);
+    // Crisp studio softbox direct lights to reinforce specular highlights
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyLight.position.set(-4.5, 6.5, 6.5);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffcdb8, 1.15);
-    rimLight.position.set(-5.0, 2.8, -4.5);
+    const rimLight = new THREE.DirectionalLight(0xfff2e4, 1.6);
+    rimLight.position.set(5.5, 4.0, -3.5);
     scene.add(rimLight);
 
-    const emeraldFill = new THREE.PointLight(0x00a85a, 1.35, 11);
-    emeraldFill.position.set(2.8, -3.2, 2.4);
-    scene.add(emeraldFill);
+    const warmUnderFill = new THREE.PointLight(0xff6a00, 4.8, 12);
+    warmUnderFill.position.set(0.4, -2.6, 2.6);
+    scene.add(warmUnderFill);
 
     buildSculpture(scene);
     renderSingleFrame();
 
-    // Pause automatically when scrolled out of view so 3D Village below gets 100% GPU headroom
+    // Automatically pause when scrolled past hero so the 3D Village below gets 100% GPU headroom
     if (typeof IntersectionObserver !== 'undefined' && stageRef.value) {
       const io = new IntersectionObserver(
         (entries) => {
@@ -404,8 +377,8 @@ function onPointerMove(ev: PointerEvent): void {
   const rect = stageRef.value.getBoundingClientRect();
   const nx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
   const ny = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
-  targetTiltY = nx * 0.34;
-  targetTiltX = ny * 0.24;
+  targetTiltY = nx * 0.42;
+  targetTiltX = ny * 0.28;
 }
 
 function onPointerLeave(): void {
@@ -474,14 +447,10 @@ onBeforeUnmount(() => {
     @pointermove="onPointerMove"
     @pointerleave="onPointerLeave"
   >
-    <!-- Soft warm studio light aura + grounded floor shadow -->
-    <div class="hv-studio-aura" />
-    <div class="hv-studio-shadow" :class="{ 'hv-studio-shadow--still': reducedMotion }" />
-
-    <!-- Live Studio-Lit Three.js Sculpture -->
+    <!-- Live Studio-Lit Optical Blown-Glass 3D Sculpture -->
     <div v-if="!useVectorFallback" ref="canvasHostRef" class="hv-sculpture-canvas" />
 
-    <!-- Graceful non-WebGL Vector Fallback (zero bottom text) -->
+    <!-- Graceful non-WebGL Vector Fallback (matching split glossy silhouette) -->
     <svg
       v-else
       class="hv-fallback-sculpture"
@@ -490,42 +459,54 @@ onBeforeUnmount(() => {
       fill="none"
     >
       <defs>
-        <linearGradient id="hvFallbackGloss" x1="20%" y1="10%" x2="85%" y2="90%">
-          <stop offset="0%" stop-color="#ff6a3d" />
-          <stop offset="48%" stop-color="#ff4310" />
-          <stop offset="100%" stop-color="#bd2400" />
+        <linearGradient id="hvGlassOrange" x1="15%" y1="10%" x2="88%" y2="90%">
+          <stop offset="0%" stop-color="#ff8a24" />
+          <stop offset="50%" stop-color="#ff4d00" />
+          <stop offset="100%" stop-color="#d92900" />
         </linearGradient>
       </defs>
-      <ellipse
-        cx="120"
-        cy="120"
-        rx="94"
-        ry="76"
-        transform="rotate(-22 120 120)"
-        stroke="rgba(0, 96, 52, 0.28)"
-        stroke-width="14"
-        fill="rgba(159, 216, 188, 0.22)"
-      />
-      <rect x="98" y="22" width="44" height="196" rx="22" fill="url(#hvFallbackGloss)" />
-      <rect
-        x="98"
-        y="22"
-        width="44"
-        height="196"
-        rx="22"
-        fill="url(#hvFallbackGloss)"
-        transform="rotate(60 120 120)"
-      />
-      <rect
-        x="98"
-        y="22"
-        width="44"
-        height="196"
-        rx="22"
-        fill="url(#hvFallbackGloss)"
-        transform="rotate(120 120 120)"
-      />
-      <circle cx="120" cy="120" r="24" fill="#f6f0e6" stroke="#dcb46c" stroke-width="4" />
+      <g transform="rotate(-26 120 120)">
+        <rect x="86" y="24" width="26" height="192" rx="13" fill="url(#hvGlassOrange)" />
+        <rect
+          x="34"
+          y="78"
+          width="74"
+          height="26"
+          rx="13"
+          fill="url(#hvGlassOrange)"
+          transform="rotate(28 86 91)"
+        />
+        <rect x="26" y="109" width="84" height="26" rx="13" fill="url(#hvGlassOrange)" />
+        <rect
+          x="42"
+          y="142"
+          width="68"
+          height="26"
+          rx="13"
+          fill="url(#hvGlassOrange)"
+          transform="rotate(-38 86 155)"
+        />
+        <rect x="128" y="26" width="26" height="186" rx="13" fill="url(#hvGlassOrange)" />
+        <rect
+          x="130"
+          y="78"
+          width="66"
+          height="25"
+          rx="12.5"
+          fill="url(#hvGlassOrange)"
+          transform="rotate(-32 142 90)"
+        />
+        <rect x="132" y="108" width="76" height="25" rx="12.5" fill="url(#hvGlassOrange)" />
+        <rect
+          x="132"
+          y="138"
+          width="66"
+          height="25"
+          rx="12.5"
+          fill="url(#hvGlassOrange)"
+          transform="rotate(30 142 150)"
+        />
+      </g>
     </svg>
   </div>
 </template>
@@ -533,7 +514,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .hv-sculpture-stage {
   position: relative;
-  width: min(420px, 100%);
+  width: min(440px, 100%);
   aspect-ratio: 1 / 1;
   display: grid;
   place-items: center;
@@ -545,73 +526,23 @@ onBeforeUnmount(() => {
   cursor: grabbing;
 }
 
-.hv-studio-aura {
-  position: absolute;
-  inset: 10%;
-  border-radius: 50%;
-  background:
-    radial-gradient(
-      circle at 42% 38%,
-      rgba(255, 67, 16, 0.14) 0%,
-      rgba(0, 150, 82, 0.11) 46%,
-      rgba(248, 245, 241, 0) 74%
-    );
-  filter: blur(22px);
-  pointer-events: none;
-}
-
-.hv-studio-shadow {
-  position: absolute;
-  bottom: 7%;
-  left: 50%;
-  width: 50%;
-  height: 10%;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(18, 42, 29, 0.17) 0%,
-    rgba(18, 42, 29, 0.06) 52%,
-    rgba(18, 42, 29, 0) 76%
-  );
-  filter: blur(8px);
-  pointer-events: none;
-  animation: hv-shadow-breathe 5.8s ease-in-out infinite;
-}
-
-.hv-studio-shadow--still {
-  animation: none;
-}
-
 .hv-sculpture-canvas {
   position: relative;
-  z-index: 1;
   width: 100%;
   height: 100%;
+  /* Seamless radial edge blend into #F8F5F1 hero canvas with zero hard frame */
+  -webkit-mask-image: radial-gradient(circle at center, #000 68%, transparent 99%);
+  mask-image: radial-gradient(circle at center, #000 68%, transparent 99%);
 }
 
 .hv-fallback-sculpture {
-  position: relative;
-  z-index: 1;
-  width: 78%;
-  height: 78%;
-  filter: drop-shadow(0 24px 36px rgba(255, 67, 16, 0.22));
+  width: 84%;
+  height: 84%;
+  filter: drop-shadow(0 24px 28px rgba(255, 86, 20, 0.24));
 }
 
 .hv-fallback-sculpture--animated {
   animation: hv-float-gentle 5.8s ease-in-out infinite;
-}
-
-@keyframes hv-shadow-breathe {
-  0%,
-  100% {
-    transform: translateX(-50%) scale(1);
-    opacity: 0.9;
-  }
-  50% {
-    transform: translateX(-50%) scale(0.86);
-    opacity: 0.56;
-  }
 }
 
 @keyframes hv-float-gentle {
@@ -620,7 +551,7 @@ onBeforeUnmount(() => {
     transform: translateY(0px) rotate(0deg);
   }
   50% {
-    transform: translateY(-10px) rotate(6deg);
+    transform: translateY(-9px) rotate(3deg);
   }
 }
 </style>
