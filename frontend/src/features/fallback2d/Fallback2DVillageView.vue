@@ -1,8 +1,27 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Compass, MailOpen, MapPin, Sparkles } from '@lucide/vue';
-import type { DestinationId } from '@/contracts';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import {
+  BookHeart,
+  Compass,
+  Flame,
+  Gift,
+  HeartHandshake,
+  MailOpen,
+  MapPin,
+  Sparkles,
+  Star,
+  Telescope,
+} from '@lucide/vue';
+import type { CabinAudioMix, DestinationId } from '@/contracts';
+import { useWorldStore } from '@/app/stores/worldStore';
+import { AudioManager } from '@/world/environment/AudioManager';
 import LetterReaderOverlay from '@/features/letters/LetterReaderOverlay.vue';
+import ObservatoryOverlay from '@/features/celebrations/ObservatoryOverlay.vue';
+import CozyCabinOverlay from '@/features/cabin/CozyCabinOverlay.vue';
+import GiftWorkshopOverlay from '@/features/gifts/GiftWorkshopOverlay.vue';
+import WishingGardenOverlay from '@/features/wishes/WishingGardenOverlay.vue';
+import KindnessSquareOverlay from '@/features/kindness/KindnessSquareOverlay.vue';
+import MemoryLaneOverlay from '@/features/memories/MemoryLaneOverlay.vue';
 import { VILLAGE_LANDMARKS, getLandmarkById } from '@/world/scenes/villageTopology';
 
 const props = defineProps<{
@@ -16,8 +35,68 @@ const emit = defineEmits<{
   'open-3d-world': [];
 }>();
 
+const worldStore = useWorldStore();
+const fallbackAudio = new AudioManager();
+
 const activeLandmark = computed(() => getLandmarkById(props.selectedLandmark));
-const isLetterOverlayOpen = ref(false);
+const activeExperience = ref<DestinationId | null>(null);
+const cabinMix = ref<CabinAudioMix>(fallbackAudio.getMix());
+const fireworksToast = ref<string | null>(null);
+
+const DESTINATION_ACTION_LABELS: Record<DestinationId, string> = {
+  'christmas-village': 'Central Plaza Active',
+  'letter-house': 'Open Letters You Needed',
+  'new-years-observatory': 'Open New Year’s Observatory',
+  'cozy-cabin': 'Rest in Cozy Cabin',
+  'gift-workshop': 'Open Mystery Gift Workshop',
+  'wishing-garden': 'Enter The Wishing Garden',
+  'kindness-square': 'Visit Kindness Square',
+  'memory-lane': 'Walk Memory Lane',
+};
+
+const DESTINATION_ACTION_ICONS: Record<DestinationId, typeof MailOpen> = {
+  'christmas-village': Compass,
+  'letter-house': MailOpen,
+  'new-years-observatory': Telescope,
+  'cozy-cabin': Flame,
+  'gift-workshop': Gift,
+  'wishing-garden': Star,
+  'kindness-square': HeartHandshake,
+  'memory-lane': BookHeart,
+};
+
+function openSelectedExperience(): void {
+  if (activeLandmark.value.id === 'christmas-village') return;
+  activeExperience.value = activeLandmark.value.id;
+}
+
+function closeExperience(): void {
+  activeExperience.value = null;
+}
+
+function onUpdateCabinMix(mix: CabinAudioMix): void {
+  cabinMix.value = mix;
+  fallbackAudio.setMix(mix);
+}
+
+function onTriggerFireworks(): void {
+  fireworksToast.value = 'Celebration fireworks launched for New Year 2027 (Asia/Manila)!';
+  setTimeout(() => {
+    fireworksToast.value = null;
+  }, 3600);
+}
+
+watch(
+  () => worldStore.audioEnabled,
+  (enabled) => {
+    void fallbackAudio.setEnabled(enabled);
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  fallbackAudio.dispose();
+});
 
 // Maps 3D village coordinates [-36, 36] cleanly into 600x420 SVG viewport
 function toMapX(worldX: number): number {
@@ -35,12 +114,12 @@ function toMapY(worldZ: number): number {
       <div>
         <span class="hv-fallback-eyebrow">
           <Compass :size="14" aria-hidden="true" />
-          <span>ACCESSIBLE 2D VILLAGE MAP</span>
+          <span>ACCESSIBLE 2D VILLAGE MAP · ALL 8 DESTINATIONS LIVE</span>
         </span>
         <h3 class="hv-fallback-title">Explore HolidayVerse Without WebGL</h3>
         <p v-if="!webglSupported" class="hv-fallback-reason">
           WebGL is unavailable on this browser ({{ reason ?? 'no 3D context' }}). Every village
-          destination and experience remains accessible here.
+          destination and experience remains fully accessible here.
         </p>
       </div>
 
@@ -53,6 +132,11 @@ function toMapY(worldZ: number): number {
         <Sparkles :size="15" aria-hidden="true" />
         <span>Return to 3D Village</span>
       </button>
+    </div>
+
+    <div v-if="fireworksToast" class="hv-fireworks-toast" role="status" aria-live="polite">
+      <Sparkles :size="15" aria-hidden="true" />
+      <span>{{ fireworksToast }}</span>
     </div>
 
     <div class="hv-fallback-body">
@@ -104,13 +188,13 @@ function toMapY(worldZ: number): number {
         <p class="hv-detail-desc">{{ activeLandmark.tagline }}</p>
 
         <button
-          v-if="activeLandmark.id === 'letter-house'"
+          v-if="activeLandmark.id !== 'christmas-village'"
           type="button"
           class="hv-open-letters-btn"
-          @click="isLetterOverlayOpen = true"
+          @click="openSelectedExperience"
         >
-          <MailOpen :size="16" aria-hidden="true" />
-          <span>Open Letters You Needed</span>
+          <component :is="DESTINATION_ACTION_ICONS[activeLandmark.id]" :size="16" aria-hidden="true" />
+          <span>{{ DESTINATION_ACTION_LABELS[activeLandmark.id] }}</span>
         </button>
 
         <dl class="hv-detail-coords">
@@ -124,11 +208,9 @@ function toMapY(worldZ: number): number {
             <dt>Experience Status</dt>
             <dd>
               {{
-                activeLandmark.id === 'letter-house'
-                  ? 'Available — Open curated letters directly in accessible 2D mode'
-                  : activeLandmark.id === 'christmas-village'
-                    ? 'Available — Central explorable village plaza'
-                    : 'Landmark exterior live; full destination arrives in Phase 5'
+                activeLandmark.id === 'christmas-village'
+                  ? 'Available — Central village hub linking all 7 outer landmarks'
+                  : 'Available — Full interactive destination live in both 3D and 2D modes'
               }}
             </dd>
           </div>
@@ -136,10 +218,25 @@ function toMapY(worldZ: number): number {
       </aside>
     </div>
 
-    <LetterReaderOverlay
-      :open="isLetterOverlayOpen"
-      @close="isLetterOverlayOpen = false"
+    <LetterReaderOverlay :open="activeExperience === 'letter-house'" @close="closeExperience" />
+    <ObservatoryOverlay
+      :open="activeExperience === 'new-years-observatory'"
+      @close="closeExperience"
+      @trigger-fireworks="onTriggerFireworks"
     />
+    <CozyCabinOverlay
+      :open="activeExperience === 'cozy-cabin'"
+      :initial-mix="cabinMix"
+      @close="closeExperience"
+      @update-mix="onUpdateCabinMix"
+    />
+    <GiftWorkshopOverlay :open="activeExperience === 'gift-workshop'" @close="closeExperience" />
+    <WishingGardenOverlay :open="activeExperience === 'wishing-garden'" @close="closeExperience" />
+    <KindnessSquareOverlay
+      :open="activeExperience === 'kindness-square'"
+      @close="closeExperience"
+    />
+    <MemoryLaneOverlay :open="activeExperience === 'memory-lane'" @close="closeExperience" />
   </div>
 </template>
 
@@ -196,6 +293,19 @@ function toMapY(worldZ: number): number {
   border: none;
   background: var(--hv-brand-green);
   color: var(--hv-ink-on-brand);
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+}
+
+.hv-fireworks-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  padding: 0.5rem 1rem;
+  border-radius: var(--hv-radius-pill);
+  background: var(--hv-bg-emerald-deep);
+  color: var(--hv-ink-on-dark);
   font-size: var(--hv-text-sm);
   font-weight: 600;
 }

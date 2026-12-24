@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type {
   ActiveInteractionPrompt,
+  CabinAudioMix,
   DestinationId,
   QualityPreset,
   Vector3Like,
@@ -53,6 +54,8 @@ export interface WorldManagerCallbacks {
   onInspectionCardChanged?: (card: ActiveInspectionCard | null) => void;
   onSceneChanged?: (sceneId: DestinationId) => void;
   onLetterDeskOpened?: (onCloseComplete: () => void) => void;
+  onDestinationExperienceOpened?: (id: DestinationId, onCloseComplete: () => void) => void;
+  onDestinationExperienceClosed?: () => void;
   onPauseRequested?: () => void;
   onInteractionError?: (message: string) => void;
   onContextLost?: (lost: boolean) => void;
@@ -256,6 +259,22 @@ export class WorldManager {
     await this.audioManager.setEnabled(enabled);
   }
 
+  getCabinAudioMix(): CabinAudioMix {
+    return this.audioManager.getMix();
+  }
+
+  setCabinAudioMix(mix: Partial<CabinAudioMix>): void {
+    if (this.isDisposed) return;
+    this.audioManager.setMix(mix);
+  }
+
+  triggerObservatoryFireworks(): void {
+    const active = this.sceneManager.getActiveScene();
+    if (active instanceof VillagePlazaScene) {
+      active.triggerObservatoryFireworks();
+    }
+  }
+
   setPaused(paused: boolean): void {
     this.isPaused = paused;
     const shouldLock = paused || this.interactionManager.isInteractionActive();
@@ -286,6 +305,7 @@ export class WorldManager {
   }
 
   dismissActiveInteraction(): void {
+    this.inputManager.clearPauseQueue();
     if (this.activeDismissHandler) {
       const fn = this.activeDismissHandler;
       this.activeDismissHandler = null;
@@ -472,6 +492,14 @@ export class WorldManager {
         this.callbacks.onInspectionCardChanged?.(null);
       },
       enterLetterHouse: () => this.enterLetterHouse(),
+      openDestinationExperience: (id, onDismiss) => {
+        this.activeDismissHandler = onDismiss;
+        this.callbacks.onDestinationExperienceOpened?.(id, onDismiss);
+      },
+      closeDestinationExperience: () => {
+        this.activeDismissHandler = null;
+        this.callbacks.onDestinationExperienceClosed?.();
+      },
     });
     this.interactionManager.registerMany(items);
   }

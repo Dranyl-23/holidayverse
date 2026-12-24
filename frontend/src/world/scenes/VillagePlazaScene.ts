@@ -29,6 +29,13 @@ export class VillagePlazaScene implements WorldScene {
   private wishingStars: THREE.Group | null = null;
   private hearthGlow: THREE.Mesh | null = null;
 
+  // Bounded New Year's Observatory celebration fireworks burst particles
+  private fireworksMesh: THREE.InstancedMesh | null = null;
+  private fireworksLife = 0;
+  private readonly fireworkVelocities: Array<{ vx: number; vy: number; vz: number }> = [];
+  private readonly fireworkOrigin = new THREE.Vector3(24, 15.5, -20);
+  private readonly fireworkDummy = new THREE.Object3D();
+
   constructor() {
     this.root.name = 'VillagePlazaRoot';
   }
@@ -59,6 +66,7 @@ export class VillagePlazaScene implements WorldScene {
     this.buildMemoryLaneLandmark(palette);
     this.buildInstancedForestAndLanterns(palette);
     this.buildPerimeterFence(palette);
+    this.buildObservatoryFireworks();
 
     this.tracker.trackObject(this.root);
     this.threeScene.add(this.root);
@@ -91,6 +99,34 @@ export class VillagePlazaScene implements WorldScene {
         mat.emissiveIntensity = 1.65 + Math.sin(elapsed * 5.2) * 0.28;
       }
     }
+
+    if (this.fireworksMesh && this.fireworksLife > 0) {
+      this.fireworksLife = Math.max(0, this.fireworksLife - dt);
+      const t = 1 - this.fireworksLife / 2.6;
+      const scale = Math.max(0.01, (1 - t) * (this.reducedMotion ? 0.5 : 1));
+
+      for (let i = 0; i < this.fireworkVelocities.length; i++) {
+        const vel = this.fireworkVelocities[i]!;
+        const x = this.fireworkOrigin.x + vel.vx * t * 2.2;
+        const y = this.fireworkOrigin.y + vel.vy * t * 2.2 - 3.6 * t * t;
+        const z = this.fireworkOrigin.z + vel.vz * t * 2.2;
+
+        this.fireworkDummy.position.set(x, Math.max(6, y), z);
+        this.fireworkDummy.scale.setScalar(scale);
+        this.fireworkDummy.updateMatrix();
+        this.fireworksMesh.setMatrixAt(i, this.fireworkDummy.matrix);
+      }
+      this.fireworksMesh.instanceMatrix.needsUpdate = true;
+      if (this.fireworksLife === 0) {
+        this.fireworksMesh.visible = false;
+      }
+    }
+  }
+
+  triggerObservatoryFireworks(): void {
+    if (!this.fireworksMesh) return;
+    this.fireworksLife = 2.6;
+    this.fireworksMesh.visible = true;
   }
 
   onQualityChange(_preset: QualityPreset): void {
@@ -115,6 +151,8 @@ export class VillagePlazaScene implements WorldScene {
     this.observatoryDome = null;
     this.wishingStars = null;
     this.hearthGlow = null;
+    this.fireworksMesh = null;
+    this.fireworkVelocities.length = 0;
     this.tracker.disposeAll();
   }
 
@@ -943,5 +981,42 @@ export class VillagePlazaScene implements WorldScene {
 
     fencePosts.instanceMatrix.needsUpdate = true;
     this.root.add(fencePosts);
+  }
+
+  private buildObservatoryFireworks(): void {
+    const count = 72;
+    const sparkGeo = this.tracker.trackGeometry(new THREE.OctahedronGeometry(0.18, 0));
+    const sparkMat = this.tracker.trackMaterial(
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    );
+    const mesh = new THREE.InstancedMesh(sparkGeo, sparkMat, count);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+
+    const paletteColors = [
+      new THREE.Color(0xff4310),
+      new THREE.Color(0x00e07a),
+      new THREE.Color(0xffe08a),
+    ];
+
+    this.fireworkVelocities.length = 0;
+    for (let i = 0; i < count; i++) {
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / count);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+      const speed = 3.2 + (i % 4) * 1.1;
+      this.fireworkVelocities.push({
+        vx: Math.sin(phi) * Math.cos(theta) * speed,
+        vy: Math.cos(phi) * speed + 1.4,
+        vz: Math.sin(phi) * Math.sin(theta) * speed,
+      });
+      mesh.setColorAt(i, paletteColors[i % paletteColors.length]!);
+    }
+
+    if (mesh.instanceColor) {
+      mesh.instanceColor.needsUpdate = true;
+    }
+
+    this.fireworksMesh = mesh;
+    this.root.add(mesh);
   }
 }

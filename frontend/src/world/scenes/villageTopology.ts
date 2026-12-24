@@ -58,7 +58,7 @@ export const VILLAGE_LANDMARKS: readonly VillageLandmarkSpec[] = [
     entrancePosition: { x: 17.5, y: 0, z: -14.5 },
     cameraFocusOffset: { x: -10, y: 7.5, z: 12 },
     footprintRadius: 5.0,
-    phaseStatus: 'coming_soon',
+    phaseStatus: 'available',
     accentColor: '#00b865',
   },
   {
@@ -70,7 +70,7 @@ export const VILLAGE_LANDMARKS: readonly VillageLandmarkSpec[] = [
     entrancePosition: { x: -20.5, y: 0, z: -4.5 },
     cameraFocusOffset: { x: 12, y: 6.2, z: 8.5 },
     footprintRadius: 4.8,
-    phaseStatus: 'coming_soon',
+    phaseStatus: 'available',
     accentColor: '#ff6d3b',
   },
   {
@@ -82,7 +82,7 @@ export const VILLAGE_LANDMARKS: readonly VillageLandmarkSpec[] = [
     entrancePosition: { x: 20.5, y: 0, z: -4.5 },
     cameraFocusOffset: { x: -12, y: 6.2, z: 8.5 },
     footprintRadius: 4.8,
-    phaseStatus: 'coming_soon',
+    phaseStatus: 'available',
     accentColor: '#ff4310',
   },
   {
@@ -94,7 +94,7 @@ export const VILLAGE_LANDMARKS: readonly VillageLandmarkSpec[] = [
     entrancePosition: { x: -15.5, y: 0, z: 15.5 },
     cameraFocusOffset: { x: 10, y: 6.0, z: -10 },
     footprintRadius: 4.6,
-    phaseStatus: 'coming_soon',
+    phaseStatus: 'available',
     accentColor: '#00b865',
   },
   {
@@ -106,7 +106,7 @@ export const VILLAGE_LANDMARKS: readonly VillageLandmarkSpec[] = [
     entrancePosition: { x: 15.5, y: 0, z: 15.5 },
     cameraFocusOffset: { x: -10, y: 6.0, z: -10 },
     footprintRadius: 4.6,
-    phaseStatus: 'coming_soon',
+    phaseStatus: 'available',
     accentColor: '#006034',
   },
   {
@@ -118,7 +118,7 @@ export const VILLAGE_LANDMARKS: readonly VillageLandmarkSpec[] = [
     entrancePosition: { x: 0, y: 0, z: 22 },
     cameraFocusOffset: { x: 8, y: 6.0, z: -12 },
     footprintRadius: 5.0,
-    phaseStatus: 'coming_soon',
+    phaseStatus: 'available',
     accentColor: '#00b865',
   },
 ] as const;

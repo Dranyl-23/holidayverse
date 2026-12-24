@@ -24,4 +24,20 @@ describe('AudioManager opt-in behavior', () => {
     expect(audio.getVolume()).toBe(0);
     audio.dispose();
   });
+
+  it('clamps Cozy Cabin multi-channel mix within [0, 1] without initializing AudioContext', () => {
+    const audio = new AudioManager();
+
+    audio.setMix({ fire: 1.8, wind: -0.25, chimes: 0.72 });
+    expect(audio.getMix()).toEqual({
+      fire: 1,
+      wind: 0,
+      chimes: 0.72,
+    });
+    // Changing mixer sliders while muted must never autoplay or construct AudioContext
+    expect(audio.isEnabled()).toBe(false);
+    expect(audio.isContextInitialized()).toBe(false);
+
+    audio.dispose();
+  });
 });

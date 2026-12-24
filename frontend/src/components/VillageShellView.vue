@@ -102,7 +102,7 @@ onMounted(() => {
         <div class="hv-hero-copy">
           <span class="hv-eyebrow">
             <Sparkles :size="14" aria-hidden="true" />
-            <span>Phase 4 Live · Christmas Village &amp; Letters You Needed</span>
+            <span>Phase 5 Live · All 8 Village Destinations Open</span>
           </span>
 
           <h1 id="hero-heading" class="hv-hero-title">
@@ -185,7 +185,7 @@ onMounted(() => {
             </svg>
             <div class="hv-glass-card-float">
               <span class="hv-float-dot" />
-              <span>Walkable Rapier 3D Village &amp; Interactions Live</span>
+              <span>All 8 Christmas &amp; New Year Destinations Live</span>
             </div>
           </div>
         </div>
@@ -365,8 +365,8 @@ onMounted(() => {
         <div class="hv-section-intro">
           <h2 id="destinations-heading" class="hv-section-title">Eight Village Destinations</h2>
           <p class="hv-section-lead">
-            Loaded live from Laravel. Every landmark has a deliberate emotional purpose and rolls
-            out cleanly across Phases 2 through 5.
+            Loaded live from Laravel. Every landmark has a deliberate emotional purpose and is now
+            open across both the 3D village and accessible 2D map.
           </p>
         </div>
 

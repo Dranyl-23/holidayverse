@@ -1,0 +1,593 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Check, Copy, Flag, Lock, Star, X } from '@lucide/vue';
+import type { PrivateWish, PublicWish, SubmissionResult } from '@/contracts';
+import {
+  fetchPrivateWish,
+  fetchPublicWishes,
+  submitContentReport,
+  submitWish,
+} from '@/services/destinationsService';
+
+const props = defineProps<{
+  open: boolean;
+}>();
+
+const emit = defineEmits<{
+  close: [];
+}>();
+
+const tab = ref<'stars' | 'leave' | 'private'>('stars');
+const wishes = ref<PublicWish[]>([]);
+const loading = ref(false);
+const page = ref(1);
+const lastPage = ref(1);
+
+// Submit form
+const content = ref('');
+const alias = ref('');
+const visibility = ref<'private' | 'public'>('private');
+const submitting = ref(false);
+const submitError = ref<string | null>(null);
+const receipt = ref<SubmissionResult | null>(null);
+const copied = ref(false);
+
+// Private vault lookup
+const lookupId = ref('');
+const lookupToken = ref('');
+const lookupLoading = ref(false);
+const lookupError = ref<string | null>(null);
+const unlockedWish = ref<PrivateWish | null>(null);
+
+// Report status
+const reportBanner = ref<string | null>(null);
+
+async function loadWishes(targetPage = 1): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await fetchPublicWishes(targetPage);
+    wishes.value = res.items;
+    page.value = res.pagination?.current_page ?? 1;
+    lastPage.value = res.pagination?.last_page ?? 1;
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function onSubmitWish(): Promise<void> {
+  submitError.value = null;
+  receipt.value = null;
+  if (content.value.trim().length < 4) {
+    submitError.value = 'Please write at least 4 characters for your wish.';
+    return;
+  }
+
+  submitting.value = true;
+  try {
+    receipt.value = await submitWish({
+      content: content.value.trim(),
+      display_alias: alias.value.trim() || undefined,
+      visibility: visibility.value,
+    });
+    content.value = '';
+    alias.value = '';
+  } catch (err) {
+    submitError.value = err instanceof Error ? err.message : 'Could not save your wish right now.';
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function copyPrivateBundle(): Promise<void> {
+  if (!receipt.value?.private_token) return;
+  const bundle = `Wish ID: ${receipt.value.public_id}\nPrivate Token: ${receipt.value.private_token}`;
+  try {
+    await navigator.clipboard.writeText(bundle);
+    copied.value = true;
+    setTimeout(() => {
+      copied.value = false;
+    }, 2200);
+  } catch {
+    // Ignore clipboard rejection
+  }
+}
+
+async function onLookupPrivate(): Promise<void> {
+  lookupError.value = null;
+  unlockedWish.value = null;
+  if (!lookupId.value.trim() || !lookupToken.value.trim()) {
+    lookupError.value = 'Enter both your Wish ID and one-time Private Token.';
+    return;
+  }
+
+  lookupLoading.value = true;
+  try {
+    unlockedWish.value = await fetchPrivateWish(lookupId.value, lookupToken.value);
+  } catch (err) {
+    lookupError.value =
+      err instanceof Error ? err.message : 'Unable to unlock that private wish.';
+  } finally {
+    lookupLoading.value = false;
+  }
+}
+
+async function onReportWish(publicId: string): Promise<void> {
+  reportBanner.value = null;
+  try {
+    const res = await submitContentReport({
+      target_type: 'wish',
+      target_public_id: publicId,
+      reason_code: 'inappropriate',
+    });
+    reportBanner.value = res.message;
+  } catch (err) {
+    reportBanner.value = err instanceof Error ? err.message : 'Unable to submit report.';
+  }
+}
+
+function onKeydown(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape' && props.open) {
+    ev.stopPropagation();
+    emit('close');
+  }
+}
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (isOpen) {
+      reportBanner.value = null;
+      void loadWishes(1);
+    }
+  },
+  { immediate: true },
+);
+
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+</script>
+
+<template>
+  <div v-if="open" class="hv-dest-backdrop" role="dialog" aria-modal="true" aria-labelledby="wish-title">
+    <article class="hv-dest-sheet">
+      <header class="hv-dest-head">
+        <div class="hv-dest-brand">
+          <span class="hv-dest-icon"><Star :size="18" aria-hidden="true" /></span>
+          <div>
+            <span class="hv-dest-kicker">THE WISHING GARDEN · GLOWING STARS</span>
+            <h2 id="wish-title" class="hv-dest-title">Private &amp; Public Holiday Wishes</h2>
+          </div>
+        </div>
+        <button type="button" class="hv-dest-close" aria-label="Close Wishing Garden" @click="emit('close')">
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </header>
+
+      <div class="hv-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          class="hv-tab"
+          :class="{ 'hv-tab--active': tab === 'stars' }"
+          :aria-selected="tab === 'stars'"
+          @click="tab = 'stars'"
+        >
+          Approved Wish Stars
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="hv-tab"
+          :class="{ 'hv-tab--active': tab === 'leave' }"
+          :aria-selected="tab === 'leave'"
+          @click="tab = 'leave'"
+        >
+          Make a Wish
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="hv-tab"
+          :class="{ 'hv-tab--active': tab === 'private' }"
+          :aria-selected="tab === 'private'"
+          @click="tab = 'private'"
+        >
+          <Lock :size="14" aria-hidden="true" /> Open Private Wish
+        </button>
+      </div>
+
+      <p v-if="reportBanner" class="hv-notice" role="status">{{ reportBanner }}</p>
+
+      <!-- Approved Public Stars -->
+      <section v-if="tab === 'stars'" class="hv-stars-section">
+        <p v-if="loading" class="hv-muted">Gathering glowing wishes…</p>
+        <ul v-else class="hv-star-grid">
+          <li v-for="w in wishes" :key="w.public_id" class="hv-star-card">
+            <p class="hv-star-text">“{{ w.content }}”</p>
+            <div class="hv-star-foot">
+              <small>— {{ w.display_alias ?? 'Anonymous Star' }}</small>
+              <button
+                type="button"
+                class="hv-report-btn"
+                title="Report inappropriate wish"
+                @click="onReportWish(w.public_id)"
+              >
+                <Flag :size="13" aria-hidden="true" />
+                <span>Report</span>
+              </button>
+            </div>
+          </li>
+        </ul>
+
+        <div v-if="lastPage > 1" class="hv-pager">
+          <button type="button" class="hv-mini-btn" :disabled="page <= 1" @click="loadWishes(page - 1)">
+            Previous
+          </button>
+          <span>Page {{ page }} of {{ lastPage }}</span>
+          <button type="button" class="hv-mini-btn" :disabled="page >= lastPage" @click="loadWishes(page + 1)">
+            Next
+          </button>
+        </div>
+      </section>
+
+      <!-- Submit Wish Form -->
+      <form v-else-if="tab === 'leave'" class="hv-form-panel" @submit.prevent="onSubmitWish">
+        <label class="hv-field">
+          <span>Your Wish</span>
+          <textarea
+            v-model="content"
+            rows="4"
+            maxlength="500"
+            placeholder="Write a sincere wish for yourself, someone you love, or the year ahead…"
+          />
+        </label>
+
+        <label class="hv-field">
+          <span>Optional Alias</span>
+          <input v-model="alias" type="text" maxlength="40" placeholder="Leave blank to remain anonymous">
+        </label>
+
+        <div class="hv-vis-group" role="radiogroup" aria-label="Wish visibility">
+          <label class="hv-vis-card" :class="{ 'hv-vis-card--active': visibility === 'private' }">
+            <input v-model="visibility" type="radio" value="private">
+            <div>
+              <strong>Private (Default)</strong>
+              <small>Protected server-side with a one-time access token. Never displayed publicly.</small>
+            </div>
+          </label>
+          <label class="hv-vis-card" :class="{ 'hv-vis-card--active': visibility === 'public' }">
+            <input v-model="visibility" type="radio" value="public">
+            <div>
+              <strong>Public Star (Moderated)</strong>
+              <small>Reviewed by a moderator before glowing publicly in the Wishing Garden.</small>
+            </div>
+          </label>
+        </div>
+
+        <p v-if="submitError" class="hv-err" role="alert">{{ submitError }}</p>
+
+        <div v-if="receipt" class="hv-receipt" role="status">
+          <p>{{ receipt.message }}</p>
+          <div v-if="receipt.private_token" class="hv-secret-box">
+            <div><strong>Wish ID:</strong> <code>{{ receipt.public_id }}</code></div>
+            <div><strong>One-Time Token:</strong> <code>{{ receipt.private_token }}</code></div>
+            <button type="button" class="hv-mini-btn" @click="copyPrivateBundle">
+              <Check v-if="copied" :size="14" />
+              <Copy v-else :size="14" />
+              <span>{{ copied ? 'Copied Credentials' : 'Copy ID & Token' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="hv-primary-btn" :disabled="submitting">
+          {{ submitting ? 'Sending Wish…' : 'Place Wish in Garden' }}
+        </button>
+      </form>
+
+      <!-- Open Private Wish -->
+      <form v-else class="hv-form-panel" @submit.prevent="onLookupPrivate">
+        <p class="hv-muted">
+          Private wishes are protected at the server authorization layer. Provide your Wish ID and
+          one-time Private Token to unlock yours.
+        </p>
+        <input v-model="lookupId" type="text" placeholder="Wish ID (26-character ULID)" aria-label="Wish ID">
+        <input v-model="lookupToken" type="password" placeholder="Private Access Token" aria-label="Private Access Token">
+
+        <p v-if="lookupError" class="hv-err" role="alert">{{ lookupError }}</p>
+
+        <article v-if="unlockedWish" class="hv-unlocked-card">
+          <span class="hv-dest-kicker">PRIVATE WISH UNLOCKED</span>
+          <p>“{{ unlockedWish.content }}”</p>
+          <small>— {{ unlockedWish.display_alias ?? 'Private Reflection' }}</small>
+        </article>
+
+        <button type="submit" class="hv-primary-btn" :disabled="lookupLoading">
+          {{ lookupLoading ? 'Verifying Token…' : 'Unlock Private Wish' }}
+        </button>
+      </form>
+    </article>
+  </div>
+</template>
+
+<style scoped>
+.hv-dest-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: rgba(3, 40, 23, 0.76);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  overflow-y: auto;
+}
+
+.hv-dest-sheet {
+  width: 100%;
+  max-width: 780px;
+  max-height: calc(100% - 0.5rem);
+  overflow-y: auto;
+  background: var(--hv-bg-cream);
+  color: var(--hv-ink-primary);
+  border-radius: var(--hv-radius-lg);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  box-shadow: var(--hv-shadow-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-4);
+}
+
+.hv-dest-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--hv-space-3);
+  padding-bottom: var(--hv-space-3);
+  border-bottom: 1px solid var(--hv-border-light);
+}
+
+.hv-dest-brand {
+  display: flex;
+  gap: 0.85rem;
+}
+
+.hv-dest-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--hv-brand-green);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.hv-dest-kicker {
+  display: block;
+  font-size: var(--hv-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--hv-accent-vermilion);
+}
+
+.hv-dest-title {
+  margin-top: 0.15rem;
+  font-family: var(--hv-font-editorial);
+  font-size: clamp(1.6rem, 3vw, 2.15rem);
+  font-weight: 400;
+  color: var(--hv-brand-green);
+}
+
+.hv-dest-close {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-white);
+  display: grid;
+  place-items: center;
+}
+
+.hv-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.hv-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.4rem 1rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-white);
+  color: var(--hv-ink-body);
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+}
+
+.hv-tab--active {
+  background: var(--hv-brand-green);
+  border-color: var(--hv-brand-green);
+  color: #ffffff;
+}
+
+.hv-star-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--hv-space-3);
+}
+
+.hv-star-card {
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
+  border-radius: var(--hv-radius-md);
+  padding: var(--hv-space-4);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.hv-star-text {
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-primary);
+}
+
+.hv-star-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--hv-ink-muted);
+  font-size: var(--hv-text-xs);
+}
+
+.hv-report-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 28px;
+  padding: 0.1rem 0.55rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid var(--hv-border-light);
+  background: transparent;
+  color: var(--hv-ink-muted);
+  font-size: 0.72rem;
+}
+
+.hv-form-panel {
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
+  border-radius: var(--hv-radius-md);
+  padding: var(--hv-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-3);
+}
+
+.hv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+  color: var(--hv-brand-green);
+}
+
+.hv-form-panel textarea,
+.hv-form-panel input[type='text'],
+.hv-form-panel input[type='password'] {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--hv-radius-sm);
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  font-size: var(--hv-text-sm);
+  font-weight: 400;
+  color: var(--hv-ink-primary);
+}
+
+.hv-vis-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--hv-space-2);
+}
+
+.hv-vis-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border-radius: var(--hv-radius-sm);
+  border: 1px solid var(--hv-border-light);
+  cursor: pointer;
+}
+
+.hv-vis-card--active {
+  border-color: var(--hv-brand-green);
+  background: rgba(0, 96, 52, 0.05);
+}
+
+.hv-vis-card small {
+  display: block;
+  color: var(--hv-ink-muted);
+  font-size: var(--hv-text-xs);
+}
+
+.hv-primary-btn {
+  width: fit-content;
+  min-height: 44px;
+  padding: 0.6rem 1.4rem;
+  border-radius: var(--hv-radius-pill);
+  border: none;
+  background: var(--hv-brand-green);
+  color: #ffffff;
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+}
+
+.hv-receipt,
+.hv-notice,
+.hv-unlocked-card {
+  padding: 0.85rem;
+  border-radius: var(--hv-radius-sm);
+  background: rgba(0, 96, 52, 0.08);
+  color: var(--hv-brand-green);
+  font-size: var(--hv-text-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.hv-secret-box {
+  font-size: var(--hv-text-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.hv-secret-box code {
+  font-family: var(--hv-font-mono);
+  word-break: break-all;
+}
+
+.hv-mini-btn {
+  width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 34px;
+  padding: 0.25rem 0.8rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid currentColor;
+  background: transparent;
+  font-size: var(--hv-text-xs);
+  font-weight: 600;
+}
+
+.hv-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hv-space-3);
+  margin-top: var(--hv-space-3);
+  font-size: var(--hv-text-xs);
+}
+
+.hv-err {
+  color: var(--hv-status-error);
+  font-size: var(--hv-text-xs);
+}
+
+.hv-muted {
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-muted);
+}
+</style>

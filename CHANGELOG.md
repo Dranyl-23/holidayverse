@@ -2,6 +2,26 @@
 
 All notable changes to **HolidayVerse 2026** are documented in this file.
 
+## [Unreleased] — Phase 5: Remaining Village Destinations (2026-12-24)
+
+### Added
+- Backend migrations, models, services, and REST APIs for all 6 remaining destinations: `gifts`, `wishes`, `kindness_messages`, `content_reports`, `media_assets`, `memories`, and `celebration_resolutions`, plus `Phase5DestinationsSeeder` (12 curated gifts, approved wishes, kindness chains, 2026 memories, and resolutions).
+- Privacy & safety services: `SubmitterHashService` (daily salted HMAC IP hash + HTML stripping), `PrivateAccessTokenService` (256-bit random token, SHA-256 storage, `hash_equals` verification), `MediaSanitizerService` (5 MB limit, magic-byte JPEG/PNG/WebP allowlist, GD EXIF-stripping re-encode, fail-closed `503` when PHP `gd` is unavailable), and `GiftSelectionService`.
+- Isolated named rate-limit buckets on all public write/lookup endpoints and transactional abuse reporting (`POST /api/v1/reports`) that automatically returns reported items to `pending` moderation at `>= 3` reports.
+- Six interactive, Editorial Evergreen destination overlays wired into both 3D proximity portals (`villageInteractables.ts`, `WorldManager.ts`, `VillageWorldViewport.vue`) and the accessible 2D map (`Fallback2DVillageView.vue`):
+  - `ObservatoryOverlay.vue` + monotonic `countdownClock.ts` (`Asia/Manila` countdown, 72-spark instanced 3D fireworks burst in `VillagePlazaScene.ts`, 2027 resolutions).
+  - `CozyCabinOverlay.vue` + multi-channel opt-in `AudioManager` mixer (fireplace crackle, pine wind, winter chimes).
+  - `GiftWorkshopOverlay.vue` (category filter, weighted curated draws, duplicate avoidance).
+  - `WishingGardenOverlay.vue` (glowing approved wishes, moderation-gated public submissions, one-time token private vault unlock, reporting).
+  - `KindnessSquareOverlay.vue` (paginated gratitude wall, threaded kindness chain replies, reporting).
+  - `MemoryLaneOverlay.vue` (2026 recap gallery, server-enforced time-locked capsules).
+- Phase 5 automated tests: `Phase5DestinationsApiTest.php` (PHPUnit feature tests), `countdownClock.spec.ts`, and expanded `audioManager.spec.ts`.
+
+### Changed
+- Updated all 8 village destinations to `available` across `WorldConfigService`, `WorldSettingsSeeder`, and `villageTopology.ts`, while truthfully gating `features.memory_uploads_enabled` on `MediaSanitizerService::isSanitizerAvailable()`.
+- Guarded `Escape` key handling (`InputManager.clearPauseQueue()` and `VillageWorldViewport.vue`) so closing any destination overlay never accidentally opens the pause menu.
+- Updated `DATABASE_DESIGN.md`, `API_SPECIFICATION.md`, `WORLD_DESIGN_SPECIFICATION.md`, and `README.md`.
+
 ## [Unreleased] — Phase 4: Letters You Needed (Centerpiece) (2026-12-24)
 
 ### Added

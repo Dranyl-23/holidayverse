@@ -19,6 +19,8 @@ export interface VillageInteractableHooks {
   readonly openInspectionCard: (card: ActiveInspectionCard, onDismiss: () => void) => void;
   readonly closeInspectionCard: () => void;
   readonly enterLetterHouse: () => Promise<void>;
+  readonly openDestinationExperience: (id: DestinationId, onDismiss: () => void) => void;
+  readonly closeDestinationExperience: () => void;
 }
 
 const SIGNPOST_SPOTS: ReadonlyArray<{
@@ -70,23 +72,32 @@ const SIGNPOST_SPOTS: ReadonlyArray<{
 function getPhaseNote(id: DestinationId): string {
   switch (id) {
     case 'christmas-village':
-      return 'Central Christmas Village Plaza is live for third-person exploration across desktop and mobile.';
+      return 'Central Christmas Village Plaza connects all eight interactive holiday destinations across desktop and mobile.';
     case 'letter-house':
       return 'Step inside The Letter House to unseal a curated letter from Letters You Needed.';
     case 'new-years-observatory':
-      return 'Authoritative Philippine-time (Asia/Manila) countdown, fireworks, and resolutions arrive in Phase 5A.';
+      return 'Authoritative Philippine-time (Asia/Manila) countdown to 2027, celebration fireworks, and New Year resolutions.';
     case 'cozy-cabin':
-      return 'Hearth interior and customizable ambient audio mixer arrive in Phase 5B.';
+      return 'Warm hearth pause with opt-in fireplace, pine wind, and winter chimes soundscape mixer.';
     case 'gift-workshop':
-      return 'Curated mystery gift draws and reveal animations arrive in Phase 5C.';
+      return 'Draw curated seasonal surprises across themed gift categories with smart repeat avoidance.';
     case 'wishing-garden':
-      return 'Private/public wish submission, moderation queue, and glowing stars arrive in Phase 5D.';
+      return 'Share anonymous wishes with private vault access tokens or moderated public stars.';
     case 'kindness-square':
-      return 'Gratitude wall, kindness chains, reporting, and pagination arrive in Phase 5E.';
+      return 'Read and share gratitude notes, extend kindness chains, and report unsafe content.';
     case 'memory-lane':
-      return '2026 recap gallery, sanitized photo uploads, and private time capsules arrive in Phase 5F.';
+      return 'Explore the 2026 recap gallery and seal private time-locked New Year time capsules.';
   }
 }
+
+const DESTINATION_ACTION_HINTS: Partial<Record<DestinationId, string>> = {
+  'new-years-observatory': 'Open New Year’s Observatory',
+  'cozy-cabin': 'Rest in Cozy Cabin',
+  'gift-workshop': 'Unwrap a Mystery Gift',
+  'wishing-garden': 'Enter The Wishing Garden',
+  'kindness-square': 'Visit Kindness Square',
+  'memory-lane': 'Walk Memory Lane',
+};
 
 function runCardInteraction(
   ctx: InteractionContext,
@@ -113,6 +124,38 @@ function runCardInteraction(
           return;
         }
         hooks.openInspectionCard(card, finish);
+      })
+      .catch(() => {
+        finish();
+      });
+  });
+}
+
+function runDestinationExperience(
+  ctx: InteractionContext,
+  pose: CameraFocusPose,
+  destinationId: DestinationId,
+  hooks: VillageInteractableHooks,
+): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      hooks.closeDestinationExperience();
+      void hooks.restoreCamera().finally(resolve);
+    };
+
+    ctx.signal.addEventListener('abort', finish, { once: true });
+
+    void hooks
+      .focusCamera(pose)
+      .then(() => {
+        if (ctx.signal.aborted || settled) {
+          finish();
+          return;
+        }
+        hooks.openDestinationExperience(destinationId, finish);
       })
       .catch(() => {
         finish();
@@ -149,7 +192,7 @@ export function createVillageInteractables(
               kind: 'landmark',
               destinationId: landmark.id,
               title: landmark.name,
-              eyebrow: 'CENTRAL HUB · LIVE IN PHASE 3',
+              eyebrow: 'CENTRAL HUB · ALL 8 DESTINATIONS OPEN',
               description: landmark.tagline,
               phaseNote: getPhaseNote(landmark.id),
             },
@@ -189,10 +232,10 @@ export function createVillageInteractables(
       exitRadius: 4.6,
       priority: 2,
       promptLabel: landmark.name,
-      actionHint: `Inspect ${landmark.shortLabel}`,
+      actionHint: DESTINATION_ACTION_HINTS[landmark.id] ?? `Enter ${landmark.shortLabel}`,
       isAvailable: () => true,
       onActivate: (ctx) =>
-        runCardInteraction(
+        runDestinationExperience(
           ctx,
           {
             position: {
@@ -206,19 +249,11 @@ export function createVillageInteractables(
               z: landmark.position.z,
             },
           },
-          {
-            id: portalId,
-            kind: 'landmark',
-            destinationId: landmark.id,
-            title: landmark.name,
-            eyebrow: 'VILLAGE DESTINATION · UPCOMING INTERIOR',
-            description: landmark.tagline,
-            phaseNote: getPhaseNote(landmark.id),
-          },
+          landmark.id,
           hooks,
         ),
       onCleanup: () => {
-        hooks.closeInspectionCard();
+        hooks.closeDestinationExperience();
       },
     });
   }

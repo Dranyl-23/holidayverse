@@ -143,6 +143,10 @@ export class InputManager {
     }
   }
 
+  clearPauseQueue(): void {
+    this.pauseQueued = false;
+  }
+
   isLocked(): boolean {
     return this.controlsLocked;
   }

@@ -33,42 +33,42 @@ final class WorldConfigService
                 'id' => 'gift-workshop',
                 'name' => 'Mystery Gift Workshop',
                 'tagline' => 'Open a carefully wrapped seasonal keepsake or gentle surprise.',
-                'status' => 'coming_soon',
+                'status' => 'available',
                 'enabled' => true,
             ],
             [
                 'id' => 'wishing-garden',
                 'name' => 'The Wishing Garden',
                 'tagline' => 'Leave a private reflection or share a wish beneath glowing stars.',
-                'status' => 'coming_soon',
+                'status' => 'available',
                 'enabled' => true,
             ],
             [
                 'id' => 'kindness-square',
                 'name' => 'Kindness Square',
                 'tagline' => 'A community gratitude wall and unbroken chain of appreciation.',
-                'status' => 'coming_soon',
+                'status' => 'available',
                 'enabled' => true,
             ],
             [
                 'id' => 'cozy-cabin',
                 'name' => 'The Cozy Cabin',
                 'tagline' => 'Rest by a quiet hearth with optional winter ambience.',
-                'status' => 'coming_soon',
+                'status' => 'available',
                 'enabled' => true,
             ],
             [
                 'id' => 'memory-lane',
                 'name' => 'Memory Lane',
                 'tagline' => 'Preserve 2026 highlights, scrapbook moments, and time capsules.',
-                'status' => 'coming_soon',
+                'status' => 'available',
                 'enabled' => true,
             ],
             [
                 'id' => 'new-years-observatory',
                 'name' => "New Year's Observatory",
                 'tagline' => 'Count down to January 1, 2027 in Philippine Time beneath fireworks.',
-                'status' => 'coming_soon',
+                'status' => 'available',
                 'enabled' => true,
             ],
         ];
@@ -93,6 +93,8 @@ final class WorldConfigService
             ? array_values($stored['destinations'])
             : self::defaultDestinations();
 
+        $sanitizerAvailable = (new MediaSanitizerService)->isSanitizerAvailable();
+
         return [
             'app_name' => is_string($stored['app_name'] ?? null)
                 ? $stored['app_name']
@@ -107,8 +109,8 @@ final class WorldConfigService
                 ? $stored['new_year_target_iso']
                 : TimeService::DEFAULT_NEW_YEAR_TARGET_ISO,
             'features' => [
-                'submissions_enabled' => (bool) ($features['submissions_enabled'] ?? false),
-                'memory_uploads_enabled' => (bool) ($features['memory_uploads_enabled'] ?? false),
+                'submissions_enabled' => (bool) ($features['submissions_enabled'] ?? true),
+                'memory_uploads_enabled' => $sanitizerAvailable && (bool) ($features['memory_uploads_enabled'] ?? true),
                 'webgl_recommended' => (bool) ($features['webgl_recommended'] ?? true),
             ],
             'destinations' => $destinations,

@@ -19,8 +19,8 @@ final class WorldSettingsSeeder extends Seeder
             'timezone' => TimeService::PHILIPPINE_TIMEZONE,
             'new_year_target_iso' => TimeService::DEFAULT_NEW_YEAR_TARGET_ISO,
             'features' => [
-                'submissions_enabled' => false,
-                'memory_uploads_enabled' => false,
+                'submissions_enabled' => true,
+                'memory_uploads_enabled' => true,
                 'webgl_recommended' => true,
             ],
             'destinations' => WorldConfigService::defaultDestinations(),

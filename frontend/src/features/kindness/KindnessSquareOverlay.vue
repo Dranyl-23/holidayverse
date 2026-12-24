@@ -1,0 +1,500 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Flag, HeartHandshake, Link2, X } from '@lucide/vue';
+import type { KindnessItem } from '@/contracts';
+import {
+  fetchKindnessWall,
+  submitContentReport,
+  submitKindnessMessage,
+} from '@/services/destinationsService';
+
+const props = defineProps<{
+  open: boolean;
+}>();
+
+const emit = defineEmits<{
+  close: [];
+}>();
+
+const items = ref<KindnessItem[]>([]);
+const loading = ref(false);
+const page = ref(1);
+const lastPage = ref(1);
+
+const messageType = ref<'gratitude' | 'appreciation' | 'chain'>('gratitude');
+const content = ref('');
+const alias = ref('');
+const replyParentId = ref<string | null>(null);
+const submitting = ref(false);
+const errorMessage = ref<string | null>(null);
+const statusBanner = ref<string | null>(null);
+
+async function loadWall(targetPage = 1): Promise<void> {
+  loading.value = true;
+  try {
+    const res = await fetchKindnessWall(targetPage);
+    items.value = res.items;
+    page.value = res.pagination?.current_page ?? 1;
+    lastPage.value = res.pagination?.last_page ?? 1;
+  } finally {
+    loading.value = false;
+  }
+}
+
+function startChainReply(parentPublicId: string): void {
+  replyParentId.value = parentPublicId;
+  messageType.value = 'chain';
+}
+
+function cancelChainReply(): void {
+  replyParentId.value = null;
+  messageType.value = 'gratitude';
+}
+
+async function onSubmitKindness(): Promise<void> {
+  errorMessage.value = null;
+  statusBanner.value = null;
+
+  if (content.value.trim().length < 4) {
+    errorMessage.value = 'Please share at least 4 characters of gratitude or appreciation.';
+    return;
+  }
+
+  submitting.value = true;
+  try {
+    const receipt = await submitKindnessMessage({
+      message_type: replyParentId.value ? 'chain' : messageType.value,
+      content: content.value.trim(),
+      display_alias: alias.value.trim() || undefined,
+      parent_public_id: replyParentId.value,
+    });
+    statusBanner.value = receipt.message;
+    content.value = '';
+    alias.value = '';
+    replyParentId.value = null;
+  } catch (err) {
+    errorMessage.value =
+      err instanceof Error ? err.message : 'Unable to send kindness note right now.';
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function onReportItem(publicId: string): Promise<void> {
+  statusBanner.value = null;
+  try {
+    const res = await submitContentReport({
+      target_type: 'kindness',
+      target_public_id: publicId,
+      reason_code: 'inappropriate',
+    });
+    statusBanner.value = res.message;
+  } catch (err) {
+    errorMessage.value = err instanceof Error ? err.message : 'Unable to submit report.';
+  }
+}
+
+function onKeydown(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape' && props.open) {
+    ev.stopPropagation();
+    emit('close');
+  }
+}
+
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (isOpen) {
+      statusBanner.value = null;
+      errorMessage.value = null;
+      void loadWall(1);
+    }
+  },
+  { immediate: true },
+);
+
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+</script>
+
+<template>
+  <div v-if="open" class="hv-dest-backdrop" role="dialog" aria-modal="true" aria-labelledby="kind-title">
+    <article class="hv-dest-sheet">
+      <header class="hv-dest-head">
+        <div class="hv-dest-brand">
+          <span class="hv-dest-icon"><HeartHandshake :size="18" aria-hidden="true" /></span>
+          <div>
+            <span class="hv-dest-kicker">KINDNESS SQUARE · GRATITUDE WALL &amp; CHAIN</span>
+            <h2 id="kind-title" class="hv-dest-title">Pass Warmth Forward</h2>
+          </div>
+        </div>
+        <button type="button" class="hv-dest-close" aria-label="Close Kindness Square" @click="emit('close')">
+          <X :size="18" aria-hidden="true" />
+        </button>
+      </header>
+
+      <p v-if="statusBanner" class="hv-notice" role="status">{{ statusBanner }}</p>
+      <p v-if="errorMessage" class="hv-err" role="alert">{{ errorMessage }}</p>
+
+      <div class="hv-two-col">
+        <form class="hv-form-card" @submit.prevent="onSubmitKindness">
+          <h3>{{ replyParentId ? 'Add a Link to Kindness Chain' : 'Pin a Gratitude Note' }}</h3>
+
+          <div v-if="replyParentId" class="hv-reply-banner">
+            <span>Replying to note {{ replyParentId.slice(-6) }}</span>
+            <button type="button" class="hv-mini-btn" @click="cancelChainReply">Cancel Reply</button>
+          </div>
+
+          <div v-else class="hv-type-row">
+            <label class="hv-chip-radio">
+              <input v-model="messageType" type="radio" value="gratitude">
+              <span>Gratitude</span>
+            </label>
+            <label class="hv-chip-radio">
+              <input v-model="messageType" type="radio" value="appreciation">
+              <span>Appreciation</span>
+            </label>
+          </div>
+
+          <textarea
+            v-model="content"
+            rows="3"
+            maxlength="500"
+            placeholder="Share something you are grateful for or appreciate about someone in 2026…"
+            aria-label="Kindness message"
+          />
+
+          <input
+            v-model="alias"
+            type="text"
+            maxlength="40"
+            placeholder="Optional alias (or remain anonymous)"
+            aria-label="Optional display alias"
+          >
+
+          <p class="hv-mod-hint">
+            All public notes pass through moderation before appearing on Kindness Square.
+          </p>
+
+          <button type="submit" class="hv-primary-btn" :disabled="submitting">
+            {{ submitting ? 'Sending…' : 'Share on Kindness Square' }}
+          </button>
+        </form>
+
+        <section class="hv-wall-col">
+          <p v-if="loading" class="hv-muted">Loading gratitude wall…</p>
+          <ul v-else class="hv-wall-list">
+            <li v-for="item in items" :key="item.public_id" class="hv-wall-card">
+              <span class="hv-type-tag">{{ item.message_type }}</span>
+              <p class="hv-wall-text">{{ item.content }}</p>
+              <div class="hv-wall-foot">
+                <small>— {{ item.display_alias ?? 'Kind Traveler' }}</small>
+                <div class="hv-wall-actions">
+                  <button
+                    type="button"
+                    class="hv-small-action"
+                    @click="startChainReply(item.public_id)"
+                  >
+                    <Link2 :size="13" aria-hidden="true" /> Chain
+                  </button>
+                  <button
+                    type="button"
+                    class="hv-small-action"
+                    @click="onReportItem(item.public_id)"
+                  >
+                    <Flag :size="13" aria-hidden="true" /> Report
+                  </button>
+                </div>
+              </div>
+
+              <ul v-if="item.chain_replies.length" class="hv-chain-list">
+                <li v-for="rep in item.chain_replies" :key="rep.public_id">
+                  <p>{{ rep.content }}</p>
+                  <small>↳ {{ rep.display_alias ?? 'Kindness Chain' }}</small>
+                </li>
+              </ul>
+            </li>
+          </ul>
+
+          <div v-if="lastPage > 1" class="hv-pager">
+            <button type="button" class="hv-mini-btn" :disabled="page <= 1" @click="loadWall(page - 1)">
+              Previous
+            </button>
+            <span>Page {{ page }} / {{ lastPage }}</span>
+            <button type="button" class="hv-mini-btn" :disabled="page >= lastPage" @click="loadWall(page + 1)">
+              Next
+            </button>
+          </div>
+        </section>
+      </div>
+    </article>
+  </div>
+</template>
+
+<style scoped>
+.hv-dest-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: rgba(3, 40, 23, 0.76);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  overflow-y: auto;
+}
+
+.hv-dest-sheet {
+  width: 100%;
+  max-width: 840px;
+  max-height: calc(100% - 0.5rem);
+  overflow-y: auto;
+  background: var(--hv-bg-cream);
+  color: var(--hv-ink-primary);
+  border-radius: var(--hv-radius-lg);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  box-shadow: var(--hv-shadow-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-4);
+}
+
+.hv-dest-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--hv-space-3);
+  padding-bottom: var(--hv-space-3);
+  border-bottom: 1px solid var(--hv-border-light);
+}
+
+.hv-dest-brand {
+  display: flex;
+  gap: 0.85rem;
+}
+
+.hv-dest-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--hv-brand-green);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.hv-dest-kicker {
+  display: block;
+  font-size: var(--hv-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--hv-accent-vermilion);
+}
+
+.hv-dest-title {
+  margin-top: 0.15rem;
+  font-family: var(--hv-font-editorial);
+  font-size: clamp(1.6rem, 3vw, 2.15rem);
+  font-weight: 400;
+  color: var(--hv-brand-green);
+}
+
+.hv-dest-close {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-white);
+  display: grid;
+  place-items: center;
+}
+
+.hv-two-col {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.9fr) minmax(0, 1.3fr);
+  gap: var(--hv-space-4);
+}
+
+.hv-form-card {
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
+  border-radius: var(--hv-radius-md);
+  padding: var(--hv-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-3);
+  height: fit-content;
+}
+
+.hv-form-card h3 {
+  font-size: 1.15rem;
+  color: var(--hv-brand-green);
+}
+
+.hv-type-row {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.hv-chip-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid var(--hv-border-light);
+  font-size: var(--hv-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hv-form-card textarea,
+.hv-form-card input[type='text'] {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--hv-radius-sm);
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  font-size: var(--hv-text-sm);
+}
+
+.hv-mod-hint {
+  font-size: var(--hv-text-xs);
+  color: var(--hv-ink-muted);
+}
+
+.hv-primary-btn {
+  min-height: 44px;
+  padding: 0.6rem 1.25rem;
+  border-radius: var(--hv-radius-pill);
+  border: none;
+  background: var(--hv-brand-green);
+  color: #ffffff;
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+}
+
+.hv-wall-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.hv-wall-card {
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
+  border-radius: var(--hv-radius-md);
+  padding: var(--hv-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hv-type-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--hv-accent-vermilion);
+}
+
+.hv-wall-text {
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-primary);
+}
+
+.hv-wall-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--hv-ink-muted);
+  font-size: var(--hv-text-xs);
+}
+
+.hv-wall-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.hv-small-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 28px;
+  padding: 0.1rem 0.55rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  color: var(--hv-ink-body);
+  font-size: 0.72rem;
+}
+
+.hv-chain-list {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0.55rem 0 0 0.85rem;
+  border-left: 2px solid var(--hv-brand-green);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+}
+
+.hv-reply-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--hv-text-xs);
+  color: var(--hv-brand-green);
+}
+
+.hv-mini-btn {
+  min-height: 30px;
+  padding: 0.15rem 0.7rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid currentColor;
+  background: transparent;
+  font-size: var(--hv-text-xs);
+}
+
+.hv-notice {
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--hv-radius-sm);
+  background: rgba(0, 96, 52, 0.08);
+  color: var(--hv-brand-green);
+  font-size: var(--hv-text-xs);
+  font-weight: 600;
+}
+
+.hv-err {
+  color: var(--hv-status-error);
+  font-size: var(--hv-text-xs);
+}
+
+.hv-pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--hv-space-3);
+  margin-top: var(--hv-space-3);
+  font-size: var(--hv-text-xs);
+}
+
+.hv-muted {
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-muted);
+}
+
+@media (max-width: 720px) {
+  .hv-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

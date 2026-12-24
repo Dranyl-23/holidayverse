@@ -18,6 +18,7 @@ import {
 import {
   QUALITY_PRESETS,
   type ActiveInteractionPrompt,
+  type CabinAudioMix,
   type DestinationId,
   type QualityPreset,
 } from '@/contracts';
@@ -29,6 +30,12 @@ import DestinationInspectModal from './DestinationInspectModal.vue';
 import InteractionPromptHud from './InteractionPromptHud.vue';
 import MobileControlsOverlay from './MobileControlsOverlay.vue';
 import LetterReaderOverlay from '@/features/letters/LetterReaderOverlay.vue';
+import ObservatoryOverlay from '@/features/celebrations/ObservatoryOverlay.vue';
+import CozyCabinOverlay from '@/features/cabin/CozyCabinOverlay.vue';
+import GiftWorkshopOverlay from '@/features/gifts/GiftWorkshopOverlay.vue';
+import WishingGardenOverlay from '@/features/wishes/WishingGardenOverlay.vue';
+import KindnessSquareOverlay from '@/features/kindness/KindnessSquareOverlay.vue';
+import MemoryLaneOverlay from '@/features/memories/MemoryLaneOverlay.vue';
 
 const props = defineProps<{
   focusedLandmark: DestinationId;
@@ -61,6 +68,9 @@ const activeInspectionCard = ref<ActiveInspectionCard | null>(null);
 const activeSceneId = ref<DestinationId>('christmas-village');
 const isLetterReaderOpen = ref(false);
 let closeLetterDeskCallback: (() => void) | null = null;
+const activeDestinationExperience = ref<DestinationId | null>(null);
+let closeDestinationCallback: (() => void) | null = null;
+const cabinMix = ref<CabinAudioMix>({ fire: 0.45, wind: 0.65, chimes: 0.5 });
 
 const activeLandmark = computed(() =>
   getLandmarkById(activeSceneId.value === 'letter-house' ? 'letter-house' : props.focusedLandmark),
@@ -118,12 +128,35 @@ async function mountWorld(): Promise<void> {
             isLetterReaderOpen.value = false;
             closeLetterDeskCallback = null;
           }
+          if (activeDestinationExperience.value !== null) {
+            activeDestinationExperience.value = null;
+            closeDestinationCallback = null;
+          }
         },
         onLetterDeskOpened: (onCloseComplete) => {
           closeLetterDeskCallback = onCloseComplete;
           isLetterReaderOpen.value = true;
         },
+        onDestinationExperienceOpened: (id, onCloseComplete) => {
+          closeDestinationCallback = onCloseComplete;
+          if (worldManager) {
+            cabinMix.value = worldManager.getCabinAudioMix();
+          }
+          activeDestinationExperience.value = id;
+        },
+        onDestinationExperienceClosed: () => {
+          activeDestinationExperience.value = null;
+          closeDestinationCallback = null;
+        },
         onPauseRequested: () => {
+          if (activeDestinationExperience.value !== null) {
+            onCloseDestinationExperience();
+            return;
+          }
+          if (isLetterReaderOpen.value) {
+            onCloseLetterReader();
+            return;
+          }
           if (isExpanded.value && !isPauseMenuOpen.value) {
             isPauseMenuOpen.value = true;
             isPaused.value = true;
@@ -212,6 +245,27 @@ function onCloseLetterReader(): void {
   } else {
     worldManager?.dismissActiveInteraction();
   }
+}
+
+function onCloseDestinationExperience(): void {
+  activeDestinationExperience.value = null;
+  if (closeDestinationCallback) {
+    const finish = closeDestinationCallback;
+    closeDestinationCallback = null;
+    worldManager?.dismissActiveInteraction();
+    finish();
+  } else {
+    worldManager?.dismissActiveInteraction();
+  }
+}
+
+function onTriggerFireworks(): void {
+  worldManager?.triggerObservatoryFireworks();
+}
+
+function onUpdateCabinMix(mix: CabinAudioMix): void {
+  cabinMix.value = mix;
+  worldManager?.setCabinAudioMix(mix);
 }
 
 async function onPlayEnvelopeAnimation(): Promise<void> {
@@ -449,7 +503,13 @@ onBeforeUnmount(() => {
 
     <!-- Contextual Proximity Interaction Prompt -->
     <InteractionPromptHud
-      v-if="!isLoading && !isPauseMenuOpen && !activeInspectionCard && !isLetterReaderOpen"
+      v-if="
+        !isLoading &&
+          !isPauseMenuOpen &&
+          !activeInspectionCard &&
+          !isLetterReaderOpen &&
+          !activeDestinationExperience
+      "
       :prompt="activePrompt"
       :elevated-for-touch="showTouchControls"
       @activate="onTriggerInteract"
@@ -457,7 +517,14 @@ onBeforeUnmount(() => {
 
     <!-- Mobile Dual-Thumb Virtual Joystick & Touch Camera Controls -->
     <MobileControlsOverlay
-      v-if="showTouchControls && !isLoading && !isPauseMenuOpen && !activeInspectionCard && !isLetterReaderOpen"
+      v-if="
+        showTouchControls &&
+          !isLoading &&
+          !isPauseMenuOpen &&
+          !activeInspectionCard &&
+          !isLetterReaderOpen &&
+          !activeDestinationExperience
+      "
       :has-active-prompt="Boolean(activePrompt)"
       :prompt-action-hint="activePrompt?.actionHint"
       @joystick-move="onJoystickMove"
@@ -491,6 +558,35 @@ onBeforeUnmount(() => {
       :play-envelope-animation="onPlayEnvelopeAnimation"
       :reset-envelope="onResetEnvelope"
       @close="onCloseLetterReader"
+    />
+
+    <!-- Phase 5 Interactive Destination Overlays -->
+    <ObservatoryOverlay
+      :open="activeDestinationExperience === 'new-years-observatory'"
+      @close="onCloseDestinationExperience"
+      @trigger-fireworks="onTriggerFireworks"
+    />
+    <CozyCabinOverlay
+      :open="activeDestinationExperience === 'cozy-cabin'"
+      :initial-mix="cabinMix"
+      @close="onCloseDestinationExperience"
+      @update-mix="onUpdateCabinMix"
+    />
+    <GiftWorkshopOverlay
+      :open="activeDestinationExperience === 'gift-workshop'"
+      @close="onCloseDestinationExperience"
+    />
+    <WishingGardenOverlay
+      :open="activeDestinationExperience === 'wishing-garden'"
+      @close="onCloseDestinationExperience"
+    />
+    <KindnessSquareOverlay
+      :open="activeDestinationExperience === 'kindness-square'"
+      @close="onCloseDestinationExperience"
+    />
+    <MemoryLaneOverlay
+      :open="activeDestinationExperience === 'memory-lane'"
+      @close="onCloseDestinationExperience"
     />
 
     <!-- Destination / Signpost Inspection Dialog -->
