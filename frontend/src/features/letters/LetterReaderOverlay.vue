@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import gsap from 'gsap';
 import {
   Bookmark,
   BookmarkCheck,
@@ -52,10 +53,17 @@ const activeTab = ref<'browse' | 'saved'>('browse');
 const savedLetters = ref<SavedLetterEntry[]>([]);
 const recentIds = ref<string[]>([]);
 
-// Progressive text reveal state
+// Progressive text reveal & GSAP animation state
 const revealedParagraphCount = ref(0);
 let revealTimer: ReturnType<typeof setTimeout> | null = null;
 let fetchAbort: AbortController | null = null;
+let overlayEnvelopeTl: gsap.core.Timeline | null = null;
+
+const envCardRef = ref<HTMLElement | null>(null);
+const envFlapRef = ref<HTMLElement | null>(null);
+const envSealRef = ref<HTMLElement | null>(null);
+const envPaperRef = ref<HTMLElement | null>(null);
+const readingBodyRef = ref<HTMLElement | null>(null);
 
 // Action feedback
 const copyFeedback = ref(false);
@@ -97,6 +105,113 @@ function clearRevealTimer(): void {
 function abortInFlightFetch(): void {
   fetchAbort?.abort();
   fetchAbort = null;
+}
+
+function killOverlayEnvelopeTl(): void {
+  overlayEnvelopeTl?.kill();
+  overlayEnvelopeTl = null;
+}
+
+function playOverlayEnvelopeUnseal(): Promise<void> {
+  killOverlayEnvelopeTl();
+  if (worldStore.reducedMotion) {
+    return Promise.resolve();
+  }
+
+  return new Promise<void>((resolve) => {
+    const card = envCardRef.value;
+    const flap = envFlapRef.value;
+    const seal = envSealRef.value;
+    const paper = envPaperRef.value;
+
+    if (!card || !flap || !seal || !paper) {
+      resolve();
+      return;
+    }
+
+    gsap.set(card, { scale: 0.92, y: 16, opacity: 0 });
+    gsap.set(flap, { rotateX: 0 });
+    gsap.set(seal, { scale: 1, y: 0, opacity: 1 });
+    gsap.set(paper, { y: 14, opacity: 0.92 });
+
+    const tl = gsap.timeline({
+      onComplete: () => {
+        overlayEnvelopeTl = null;
+        resolve();
+      },
+      onInterrupt: () => {
+        overlayEnvelopeTl = null;
+        resolve();
+      },
+    });
+
+    tl.to(card, {
+      scale: 1,
+      y: 0,
+      opacity: 1,
+      duration: 0.28,
+      ease: 'power3.out',
+    })
+      .to(seal, {
+        scale: 1.18,
+        y: -10,
+        duration: 0.22,
+        ease: 'back.out(1.8)',
+      })
+      .to(
+        seal,
+        {
+          scale: 0.1,
+          opacity: 0,
+          duration: 0.18,
+          ease: 'power2.in',
+        },
+        '-=0.06',
+      )
+      .to(
+        flap,
+        {
+          rotateX: -172,
+          duration: 0.44,
+          ease: 'power3.inOut',
+        },
+        '-=0.08',
+      )
+      .to(
+        paper,
+        {
+          y: -52,
+          opacity: 1,
+          duration: 0.42,
+          ease: 'power3.out',
+        },
+        '-=0.18',
+      )
+      .to(
+        card,
+        {
+          y: -10,
+          scale: 1.03,
+          opacity: 0,
+          duration: 0.24,
+          ease: 'power2.in',
+        },
+        '+=0.08',
+      );
+
+    overlayEnvelopeTl = tl;
+  });
+}
+
+function animateLetterSheetEntrance(): void {
+  const el = readingBodyRef.value;
+  if (!el || worldStore.reducedMotion) return;
+
+  gsap.fromTo(
+    el,
+    { opacity: 0, y: 18, scale: 0.985 },
+    { opacity: 1, y: 0, scale: 1, duration: 0.46, ease: 'power3.out', clearProps: 'transform' },
+  );
 }
 
 async function loadCategories(): Promise<void> {
@@ -147,14 +262,20 @@ async function openRandomLetter(category: LetterCategorySlug | null): Promise<vo
       notice: result.notice,
     });
 
-    // Play 3D wax-seal & envelope unseal animation (respects reducedMotion)
+    await nextTick();
+
+    // Play smooth 3D desk envelope unsealing (in 3D Letter House) or tactile linen envelope unseal (in 2D mode)
     if (props.playEnvelopeAnimation) {
       await props.playEnvelopeAnimation();
+    } else {
+      await playOverlayEnvelopeUnseal();
     }
 
     if (controller.signal.aborted || machine.value.state !== 'OPENING') return;
 
     dispatch({ type: 'ENVELOPE_OPENED' });
+    await nextTick();
+    animateLetterSheetEntrance();
     beginRevealSequence();
   } catch (err) {
     if (controller.signal.aborted) return;
@@ -228,6 +349,7 @@ function openSavedLetter(entry: SavedLetterEntry): void {
   revealedParagraphCount.value = paragraphs.value.length;
   dispatch({ type: 'SHOW_FULL_NOW' });
   dispatch({ type: 'ENABLE_ACTIONS' });
+  void nextTick(() => animateLetterSheetEntrance());
 }
 
 function onToggleSave(): void {
@@ -305,6 +427,7 @@ function onReadAnother(): void {
 
 function requestSafeClose(): void {
   abortInFlightFetch();
+  killOverlayEnvelopeTl();
   clearRevealTimer();
   dispatch({ type: 'REQUEST_CLOSE' });
   props.resetEnvelope?.();
@@ -335,6 +458,7 @@ watch(
       }
     } else {
       abortInFlightFetch();
+      killOverlayEnvelopeTl();
       clearRevealTimer();
       dispatch({ type: 'FORCE_RESET' });
     }
@@ -349,6 +473,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   abortInFlightFetch();
+  killOverlayEnvelopeTl();
   clearRevealTimer();
 });
 </script>
@@ -358,16 +483,48 @@ onBeforeUnmount(() => {
     <div
       v-if="open && machine.state !== 'IDLE'"
       class="hv-letter-backdrop"
-      :class="{ 'hv-letter-backdrop--opening': machine.state === 'OPENING' }"
+      :class="{
+        'hv-letter-backdrop--opening': machine.state === 'OPENING' && Boolean(playEnvelopeAnimation),
+      }"
       role="dialog"
       aria-modal="true"
       aria-labelledby="letters-dialog-title"
     >
-      <!-- Compact Opening Banner so visitor sees the 3D wax-seal envelope unsealing -->
-      <div v-if="machine.state === 'OPENING'" class="hv-opening-pill" role="status" aria-live="polite">
+      <!-- 3D Mode: Compact floating banner so visitor watches the live 3D desk envelope unsealing -->
+      <div
+        v-if="machine.state === 'OPENING' && playEnvelopeAnimation"
+        class="hv-opening-pill"
+        role="status"
+        aria-live="polite"
+      >
         <span class="hv-wax-dot" aria-hidden="true" />
         <span>Unsealing your envelope…</span>
         <button type="button" class="hv-opening-cancel" @click="requestSafeClose">Cancel</button>
+      </div>
+
+      <!-- 2D Mode: Tactile 3D-perspective wax-sealed linen envelope unseal animation -->
+      <div
+        v-else-if="machine.state === 'OPENING'"
+        class="hv-env-stage"
+        role="status"
+        aria-live="polite"
+      >
+        <div ref="envCardRef" class="hv-env-card">
+          <div class="hv-env-scene">
+            <div class="hv-env-back" />
+            <div ref="envPaperRef" class="hv-env-paper">
+              <span class="hv-env-paper-line hv-env-paper-line--short" />
+              <span class="hv-env-paper-line" />
+              <span class="hv-env-paper-line hv-env-paper-line--mid" />
+            </div>
+            <div class="hv-env-pocket" />
+            <div ref="envFlapRef" class="hv-env-flap" />
+            <div ref="envSealRef" class="hv-env-seal" aria-hidden="true">
+              <MailOpen :size="15" />
+            </div>
+          </div>
+          <p class="hv-env-label">Unsealing your letter…</p>
+        </div>
       </div>
 
       <!-- Main Warm Cream Editorial Sheet -->
@@ -515,7 +672,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- STATE: REVEALING | READING | ACTIONS -->
-        <div v-else-if="machine.currentLetter" class="hv-reading-body">
+        <div v-else-if="machine.currentLetter" ref="readingBodyRef" class="hv-reading-body">
           <div class="hv-letter-meta-row">
             <span class="hv-category-pill">{{ machine.currentLetter.category.name }}</span>
             <span v-if="machine.selectionNotice === 'cycle_reset'" class="hv-meta-note">
@@ -641,6 +798,124 @@ onBeforeUnmount(() => {
   height: 11px;
   border-radius: 50%;
   background: var(--hv-accent-vermilion);
+  box-shadow: 0 0 0 0 rgba(255, 67, 16, 0.55);
+  animation: hv-wax-pulse 1.3s ease-out infinite;
+}
+
+@keyframes hv-wax-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 67, 16, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 11px rgba(255, 67, 16, 0);
+  }
+}
+
+/* Tactile Linen Envelope Unsealing Stage (2D fallback / direct letter view) */
+.hv-env-stage {
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+}
+
+.hv-env-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.hv-env-scene {
+  position: relative;
+  width: 240px;
+  height: 158px;
+  perspective: 900px;
+  filter: drop-shadow(0 24px 40px rgba(3, 40, 23, 0.38));
+}
+
+.hv-env-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: #e9dec9;
+  border: 1px solid rgba(92, 62, 42, 0.16);
+}
+
+.hv-env-paper {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 14px;
+  height: 128px;
+  border-radius: 10px;
+  background: #fffcf6;
+  border: 1px solid rgba(0, 96, 52, 0.12);
+  padding: 1.2rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  box-shadow: 0 8px 20px rgba(3, 40, 23, 0.12);
+}
+
+.hv-env-paper-line {
+  height: 6px;
+  width: 100%;
+  border-radius: 9999px;
+  background: rgba(0, 96, 52, 0.14);
+}
+
+.hv-env-paper-line--short {
+  width: 46%;
+  background: rgba(255, 67, 16, 0.35);
+}
+
+.hv-env-paper-line--mid {
+  width: 74%;
+}
+
+.hv-env-pocket {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f3ead9 0%, #ede0c8 100%);
+  clip-path: polygon(0 20%, 50% 62%, 100% 20%, 100% 100%, 0 100%);
+  border-bottom: 1px solid rgba(92, 62, 42, 0.16);
+}
+
+.hv-env-flap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 98px;
+  transform-origin: top center;
+  transform-style: preserve-3d;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(180deg, #faf3e6 0%, #efe3cc 100%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  box-shadow: 0 4px 10px rgba(3, 40, 23, 0.12);
+}
+
+.hv-env-seal {
+  position: absolute;
+  left: 50%;
+  top: 84px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 30%, #ff6c3c 0%, #ff4310 55%, #b82400 100%);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 14px rgba(158, 34, 8, 0.35);
+}
+
+.hv-env-label {
+  color: var(--hv-bg-cream);
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .hv-opening-cancel {
@@ -933,17 +1208,19 @@ onBeforeUnmount(() => {
   font-size: clamp(1rem, 1.4vw, 1.12rem);
   line-height: 1.75;
   color: var(--hv-ink-primary);
-  animation: hv-para-in var(--hv-duration-normal) var(--hv-ease-out);
+  animation: hv-para-in 520ms var(--hv-ease-out) both;
 }
 
 @keyframes hv-para-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
+    filter: blur(2px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+    filter: blur(0);
   }
 }
 
@@ -956,6 +1233,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-3);
+  animation: hv-para-in 420ms var(--hv-ease-out) both;
 }
 
 .hv-attribution {
@@ -1069,11 +1347,24 @@ onBeforeUnmount(() => {
 
 .hv-letter-fade-enter-active,
 .hv-letter-fade-leave-active {
-  transition: opacity var(--hv-duration-fast) var(--hv-ease-out);
+  transition: opacity 260ms var(--hv-ease-out);
+}
+
+.hv-letter-fade-enter-active .hv-letter-sheet,
+.hv-letter-fade-leave-active .hv-letter-sheet {
+  transition:
+    transform 340ms var(--hv-ease-out),
+    opacity 260ms var(--hv-ease-out);
 }
 
 .hv-letter-fade-enter-from,
 .hv-letter-fade-leave-to {
   opacity: 0;
+}
+
+.hv-letter-fade-enter-from .hv-letter-sheet,
+.hv-letter-fade-leave-to .hv-letter-sheet {
+  opacity: 0;
+  transform: translateY(18px) scale(0.965);
 }
 </style>

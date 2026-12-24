@@ -309,7 +309,11 @@ async function onReturnToPlaza(): Promise<void> {
 }
 
 function onOpenLetterDeskQuick(): void {
-  isLetterReaderOpen.value = true;
+  if (worldManager) {
+    void worldManager.openLetterDeskQuick();
+  } else {
+    isLetterReaderOpen.value = true;
+  }
 }
 
 async function onReloadSceneCheck(): Promise<void> {

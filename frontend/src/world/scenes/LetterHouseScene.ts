@@ -129,8 +129,9 @@ export class LetterHouseScene implements WorldScene {
     if (reducedMotion || this.reducedMotion) {
       this.waxSeal.position.y = 0.24;
       this.waxSeal.scale.setScalar(0.01);
-      this.envelopeFlapPivot.rotation.x = -Math.PI * 0.88;
-      this.letterSheet.position.set(0, 0.22, -0.18);
+      this.envelopeFlapPivot.rotation.x = -Math.PI * 0.9;
+      this.letterSheet.position.set(0, 0.26, -0.22);
+      this.letterSheet.rotation.x = -0.18;
       return Promise.resolve();
     }
 
@@ -147,10 +148,19 @@ export class LetterHouseScene implements WorldScene {
       });
 
       tl.to(this.waxSeal!.position, {
-        y: 0.26,
-        duration: 0.32,
-        ease: 'power2.out',
+        y: 0.28,
+        duration: 0.34,
+        ease: 'back.out(1.6)',
       })
+        .to(
+          this.waxSeal!.rotation,
+          {
+            y: 0.4,
+            duration: 0.34,
+            ease: 'power2.out',
+          },
+          '<',
+        )
         .to(
           this.waxSeal!.scale,
           {
@@ -165,21 +175,30 @@ export class LetterHouseScene implements WorldScene {
         .to(
           this.envelopeFlapPivot!.rotation,
           {
-            x: -Math.PI * 0.88,
-            duration: 0.45,
-            ease: 'power2.inOut',
+            x: -Math.PI * 0.9,
+            duration: 0.5,
+            ease: 'power3.inOut',
           },
-          '-=0.1',
+          '-=0.12',
         )
         .to(
           this.letterSheet!.position,
           {
-            y: 0.24,
-            z: -0.22,
-            duration: 0.42,
+            y: 0.28,
+            z: -0.24,
+            duration: 0.48,
+            ease: 'power3.out',
+          },
+          '-=0.2',
+        )
+        .to(
+          this.letterSheet!.rotation,
+          {
+            x: -0.18,
+            duration: 0.44,
             ease: 'power2.out',
           },
-          '-=0.18',
+          '<0.04',
         );
 
       this.activeEnvelopeTimeline = tl;
@@ -190,6 +209,7 @@ export class LetterHouseScene implements WorldScene {
     this.killEnvelopeTimeline();
     if (this.waxSeal) {
       this.waxSeal.position.set(0, 0.045, 0.02);
+      this.waxSeal.rotation.set(0, 0, 0);
       this.waxSeal.scale.setScalar(1);
     }
     if (this.envelopeFlapPivot) {
@@ -197,6 +217,7 @@ export class LetterHouseScene implements WorldScene {
     }
     if (this.letterSheet) {
       this.letterSheet.position.set(0, 0.018, 0);
+      this.letterSheet.rotation.set(0, 0, 0);
     }
   }
 

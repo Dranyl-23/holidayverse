@@ -125,7 +125,7 @@ onMounted(() => {
         </button>
       </article>
 
-      <article v-else-if="letter" class="hv-share-card">
+      <article v-else-if="letter" class="hv-share-card hv-share-card--animated">
         <header class="hv-card-head">
           <span class="hv-wax-seal" aria-hidden="true">
             <MailOpen :size="20" />
@@ -137,7 +137,14 @@ onMounted(() => {
         </header>
 
         <div class="hv-letter-content">
-          <p v-for="(para, idx) in paragraphs" :key="idx">{{ para }}</p>
+          <p
+            v-for="(para, idx) in paragraphs"
+            :key="idx"
+            class="hv-share-para"
+            :style="{ animationDelay: `${140 + idx * 120}ms` }"
+          >
+            {{ para }}
+          </p>
         </div>
 
         <p v-if="letter.attribution" class="hv-attribution">— {{ letter.attribution }}</p>
@@ -206,6 +213,32 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-5);
+}
+
+.hv-share-card--animated {
+  animation: hv-share-unfurl 480ms var(--hv-ease-out) both;
+}
+
+.hv-share-para {
+  animation: hv-share-unfurl 460ms var(--hv-ease-out) both;
+}
+
+@keyframes hv-share-unfurl {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-share-card--animated,
+  .hv-share-para {
+    animation: none;
+  }
 }
 
 .hv-share-state {

@@ -390,6 +390,53 @@ export class WorldManager {
     }
   }
 
+  /**
+   * Smoothly focuses the camera over the candlelit desk envelope and opens the letter reader,
+   * matching the manual 'E' desk interaction even when triggered from the HUD shortcut button.
+   */
+  async openLetterDeskQuick(): Promise<void> {
+    if (this.isDisposed) return;
+    const active = this.sceneManager.getActiveScene();
+    if (!(active instanceof LetterHouseScene)) return;
+
+    this.inputManager.setLocked(true);
+    this.playerController.setLocked(true);
+
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      this.activeDismissHandler = null;
+      this.resetLetterEnvelope();
+      void this.cameraManager
+        .restoreFollow(this.playerController.getPosition(), 0.6)
+        .finally(() => {
+          if (!this.isDisposed) {
+            this.inputManager.setLocked(false);
+            this.playerController.setLocked(false);
+          }
+        });
+    };
+
+    try {
+      await this.cameraManager.transitionTo(
+        {
+          position: { x: 0.25, y: 2.35, z: -0.65 },
+          lookAt: { x: 0, y: 1.18, z: -2.28 },
+        },
+        0.75,
+      );
+      if (this.isDisposed || settled) {
+        finish();
+        return;
+      }
+      this.activeDismissHandler = finish;
+      this.callbacks.onLetterDeskOpened?.(finish);
+    } catch {
+      finish();
+    }
+  }
+
   resetLetterEnvelope(): void {
     const active = this.sceneManager.getActiveScene();
     if (active instanceof LetterHouseScene) {
