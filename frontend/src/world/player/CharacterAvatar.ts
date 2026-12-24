@@ -12,6 +12,9 @@ export class CharacterAvatar {
 
   private readonly tracker = new ResourceTracker();
   private readonly bodyPivot = new THREE.Group();
+  private readonly headGroup = new THREE.Group();
+  private readonly leftEyeGroup = new THREE.Group();
+  private readonly rightEyeGroup = new THREE.Group();
   private readonly leftArm: THREE.Group;
   private readonly rightArm: THREE.Group;
   private readonly leftLeg: THREE.Group;
@@ -20,6 +23,7 @@ export class CharacterAvatar {
   private readonly handLanternLight: THREE.PointLight;
 
   private animClock = 0;
+  private nextBlinkAt = 2.8;
 
   constructor() {
     this.root.name = 'PlayerAvatar';
@@ -68,7 +72,42 @@ export class CharacterAvatar {
       }),
     );
     const skinMat = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0xefc9ae, roughness: 0.72 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf2ccb2,
+        roughness: 0.62,
+        sheen: 0.22,
+        sheenRoughness: 0.75,
+        sheenColor: new THREE.Color(0xffdfd0),
+      }),
+    );
+    const noseMat = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({ color: 0xeab296, roughness: 0.58 }),
+    );
+    const blushMat = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xe87b6b,
+        roughness: 0.85,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+      }),
+    );
+    const scleraMat = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({ color: 0xfdfaf4, roughness: 0.22 }),
+    );
+    const irisMat = this.tracker.trackMaterial(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x241711,
+        roughness: 0.12,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.08,
+      }),
+    );
+    const eyeCatchlightMat = this.tracker.trackMaterial(
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    );
+    const mouthMat = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({ color: 0x803d34, roughness: 0.48 }),
     );
     const hairMat = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({ color: 0x2c1e16, roughness: 0.82 }),
@@ -143,11 +182,11 @@ export class CharacterAvatar {
 
     // Cozy layered evergreen knit scarf + draped trailing end
     const scarfRing = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.TorusGeometry(0.225, 0.082, 12, 24)),
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.22, 0.072, 12, 24)),
       evergreenMat,
     );
     scarfRing.rotation.x = Math.PI / 2;
-    scarfRing.position.y = 1.34;
+    scarfRing.position.y = 1.33;
     this.bodyPivot.add(scarfRing);
 
     this.scarfTail = new THREE.Mesh(
@@ -158,48 +197,146 @@ export class CharacterAvatar {
     this.scarfTail.scale.set(1.15, 1, 0.5);
     this.bodyPivot.add(this.scarfTail);
 
-    // Head, warm hair under-layer, folded knit beanie brim & plush vermilion pom-pom
+    // Head group with expressive 3D face, ears, fringe hair, knit beanie & vermilion pom-pom
+    this.headGroup.name = 'AvatarHead';
+    this.headGroup.position.set(0, 1.56, 0);
+    this.bodyPivot.add(this.headGroup);
+
     const head = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.SphereGeometry(0.225, 20, 18)),
+      this.tracker.trackGeometry(new THREE.SphereGeometry(0.225, 28, 24)),
       skinMat,
     );
-    head.position.y = 1.56;
+    head.scale.set(0.99, 1.03, 0.98);
     head.castShadow = true;
-    this.bodyPivot.add(head);
+    this.headGroup.add(head);
 
+    // Soft sculpted ears peeking beneath the knit beanie
+    const earGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.048, 12, 10));
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(earGeo, skinMat);
+      ear.scale.set(0.62, 0.98, 0.74);
+      ear.position.set(side * 0.218, -0.012, -0.008);
+      this.headGroup.add(ear);
+    }
+
+    // Warm hair covering the back/sides (open across front face) + soft front fringe locks
     const hairBack = new THREE.Mesh(
       this.tracker.trackGeometry(
-        new THREE.SphereGeometry(0.23, 16, 14, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.38),
+        new THREE.SphereGeometry(0.232, 18, 14, Math.PI * 0.72, Math.PI * 1.56, Math.PI * 0.28, Math.PI * 0.56),
       ),
       hairMat,
     );
-    hairBack.position.set(0, 1.55, -0.02);
-    this.bodyPivot.add(hairBack);
+    hairBack.position.set(0, 0.005, -0.012);
+    this.headGroup.add(hairBack);
 
+    const bangGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.032, 0.062, 6, 10));
+    const bangs: ReadonlyArray<[number, number, number, number, number]> = [
+      [-0.125, 0.095, 0.165, 0.28, 0.45],
+      [-0.048, 0.112, 0.192, 0.16, 0.22],
+      [0.038, 0.114, 0.194, -0.14, -0.18],
+      [0.122, 0.096, 0.168, -0.28, -0.45],
+    ];
+    for (const [bx, by, bz, rz, ry] of bangs) {
+      const lock = new THREE.Mesh(bangGeo, hairMat);
+      lock.scale.set(1.15, 0.95, 0.6);
+      lock.position.set(bx, by, bz);
+      lock.rotation.set(0.32, ry, rz);
+      this.headGroup.add(lock);
+    }
+
+    // Expressive glossy eyes with twin specular catchlights & natural blink pivot
+    const scleraGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.036, 16, 14));
+    const irisGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.025, 16, 14));
+    const glintMainGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.0075, 10, 8));
+    const glintSubGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.004, 8, 8));
+
+    const populateEye = (group: THREE.Group, side: -1 | 1): void => {
+      group.position.set(side * 0.076, 0.012, 0.198);
+      group.rotation.y = side * 0.25;
+
+      const sclera = new THREE.Mesh(scleraGeo, scleraMat);
+      sclera.scale.set(0.92, 1.08, 0.45);
+
+      const iris = new THREE.Mesh(irisGeo, irisMat);
+      iris.scale.set(0.92, 1.06, 0.48);
+      iris.position.set(0, -0.001, 0.011);
+
+      const glintMain = new THREE.Mesh(glintMainGeo, eyeCatchlightMat);
+      glintMain.position.set(0.009, 0.011, 0.022);
+
+      const glintSub = new THREE.Mesh(glintSubGeo, eyeCatchlightMat);
+      glintSub.position.set(-0.008, -0.009, 0.021);
+
+      group.add(sclera, iris, glintMain, glintSub);
+      this.headGroup.add(group);
+    };
+
+    populateEye(this.leftEyeGroup, -1);
+    populateEye(this.rightEyeGroup, 1);
+
+    // Friendly curved eyebrows
+    const browGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.0105, 0.042, 6, 10));
+    for (const side of [-1, 1] as const) {
+      const brow = new THREE.Mesh(browGeo, hairMat);
+      brow.position.set(side * 0.076, 0.068, 0.196);
+      brow.rotation.set(0.14, side * 0.28, Math.PI / 2 - side * 0.14);
+      this.headGroup.add(brow);
+    }
+
+    // Warm winter-kissed button nose
+    const nose = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.SphereGeometry(0.025, 14, 12)),
+      noseMat,
+    );
+    nose.scale.set(1.05, 0.88, 0.95);
+    nose.position.set(0, -0.024, 0.224);
+    this.headGroup.add(nose);
+
+    // Soft rosy winter cheeks hugging the face contour
+    const cheekGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.042, 14, 10));
+    for (const side of [-1, 1] as const) {
+      const cheek = new THREE.Mesh(cheekGeo, blushMat);
+      cheek.scale.set(1.12, 0.68, 0.16);
+      cheek.position.set(side * 0.118, -0.036, 0.184);
+      cheek.rotation.y = side * 0.56;
+      this.headGroup.add(cheek);
+    }
+
+    // Warm welcoming curved smile hugging the lower face
+    const smileArc = Math.PI * 0.72;
+    const smile = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.046, 0.009, 10, 20, smileArc)),
+      mouthMat,
+    );
+    smile.position.set(0, -0.038, 0.214);
+    smile.rotation.set(0.22, 0, -Math.PI / 2 - smileArc / 2);
+    this.headGroup.add(smile);
+
+    // Folded evergreen knit beanie & plush vermilion pom-pom perched cleanly above the brow
     const hatDome = new THREE.Mesh(
       this.tracker.trackGeometry(
-        new THREE.SphereGeometry(0.242, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        new THREE.SphereGeometry(0.236, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52),
       ),
       evergreenMat,
     );
-    hatDome.position.y = 1.6;
+    hatDome.position.y = 0.095;
     hatDome.castShadow = true;
-    this.bodyPivot.add(hatDome);
+    this.headGroup.add(hatDome);
 
     const hatBrim = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.TorusGeometry(0.232, 0.048, 10, 24)),
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.226, 0.042, 10, 24)),
       evergreenMat,
     );
     hatBrim.rotation.x = Math.PI / 2;
-    hatBrim.position.y = 1.61;
-    this.bodyPivot.add(hatBrim);
+    hatBrim.position.y = 0.105;
+    this.headGroup.add(hatBrim);
 
     const pom = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.SphereGeometry(0.078, 14, 12)),
+      this.tracker.trackGeometry(new THREE.SphereGeometry(0.076, 14, 12)),
       vermilionMat,
     );
-    pom.position.y = 1.88;
-    this.bodyPivot.add(pom);
+    pom.position.y = 0.365;
+    this.headGroup.add(pom);
 
     // Sculpted arms with rounded shoulders, fur sleeve cuffs, and vermilion mittens
     const shoulderGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.11, 12, 10));
@@ -269,12 +406,31 @@ export class CharacterAvatar {
       this.leftArm.rotation.x = -0.18;
       this.rightArm.rotation.x = state === 'interact' ? -0.6 : 0;
       this.bodyPivot.position.y = 0;
+      this.headGroup.rotation.set(0, 0, 0);
+      this.leftEyeGroup.scale.y = 1;
+      this.rightEyeGroup.scale.y = 1;
       this.handLanternLight.intensity = 4.8;
       return;
     }
 
     this.animClock += dt;
     this.handLanternLight.intensity = 4.8 + Math.sin(this.animClock * 4.2) * 0.45;
+
+    // Natural eye blink every ~3.4–4.8 seconds
+    const blinkDuration = 0.16;
+    const blinkElapsed = this.animClock - this.nextBlinkAt;
+    if (blinkElapsed >= 0 && blinkElapsed < blinkDuration) {
+      const t = blinkElapsed / blinkDuration;
+      const eyeScaleY = 1 - Math.sin(t * Math.PI) * 0.9;
+      this.leftEyeGroup.scale.y = eyeScaleY;
+      this.rightEyeGroup.scale.y = eyeScaleY;
+    } else {
+      this.leftEyeGroup.scale.y = 1;
+      this.rightEyeGroup.scale.y = 1;
+      if (blinkElapsed >= blinkDuration) {
+        this.nextBlinkAt = this.animClock + 3.4 + ((this.animClock * 1.37) % 1.5);
+      }
+    }
 
     if (state === 'walk' || state === 'run') {
       const freq = state === 'run' ? 11.5 : 7.8;
@@ -288,12 +444,16 @@ export class CharacterAvatar {
       this.rightArm.rotation.x = Math.sin(phase) * swing * 0.85;
       this.bodyPivot.position.y = Math.abs(Math.sin(phase)) * (state === 'run' ? 0.075 : 0.042);
       this.scarfTail.rotation.x = 0.28 + Math.sin(phase * 0.5) * 0.14;
+      this.headGroup.rotation.y = Math.sin(phase) * 0.04;
+      this.headGroup.rotation.z = Math.sin(phase) * 0.025;
+      this.headGroup.rotation.x = 0.04;
     } else if (state === 'interact') {
       this.leftLeg.rotation.x *= 0.85;
       this.rightLeg.rotation.x *= 0.85;
       this.leftArm.rotation.x = -0.22;
       this.rightArm.rotation.x = -0.85 + Math.sin(this.animClock * 4.5) * 0.14;
       this.bodyPivot.position.y = Math.sin(this.animClock * 2.2) * 0.015;
+      this.headGroup.rotation.set(-0.04, 0, Math.sin(this.animClock * 2.1) * 0.03);
     } else {
       this.leftLeg.rotation.x *= 0.82;
       this.rightLeg.rotation.x *= 0.82;
@@ -301,6 +461,9 @@ export class CharacterAvatar {
       this.rightArm.rotation.x *= 0.82;
       this.bodyPivot.position.y = Math.sin(this.animClock * 2.2) * 0.016;
       this.scarfTail.rotation.x = 0.08 + Math.sin(this.animClock * 1.6) * 0.05;
+      this.headGroup.rotation.y = Math.sin(this.animClock * 0.75) * 0.08;
+      this.headGroup.rotation.z = Math.sin(this.animClock * 0.55) * 0.025;
+      this.headGroup.rotation.x = Math.sin(this.animClock * 1.1) * 0.02;
     }
   }
 
