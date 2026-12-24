@@ -118,7 +118,6 @@ class AdminModerationController extends Controller
             $resolutions = CelebrationResolution::query()
                 ->where('visibility', ContentVisibility::Public->value)
                 ->where('moderation_status', $status)
-                ->orderByDesc('report_count')
                 ->orderBy('created_at')
                 ->limit(40)
                 ->get();
@@ -131,7 +130,7 @@ class AdminModerationController extends Controller
                     'content' => $r->content,
                     'display_alias' => $r->display_alias,
                     'moderation_status' => $r->moderation_status instanceof ModerationStatus ? $r->moderation_status->value : (string) $r->moderation_status,
-                    'report_count' => (int) $r->report_count,
+                    'report_count' => 0,
                     'created_at' => $r->created_at?->toIso8601String(),
                 ];
             }

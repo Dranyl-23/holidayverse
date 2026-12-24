@@ -215,9 +215,19 @@ class AdminCmsAndRbacTest extends TestCase
         $moderator = $this->adminByRole(AdminRole::Moderator);
         Sanctum::actingAs($moderator);
 
-        $queueItems = collect($this->getJson('/api/v1/admin/moderation/queue?type=wish&status=pending')->json('data.items'));
-        $this->assertTrue($queueItems->contains('public_id', $pubWishId));
-        $this->assertFalse($queueItems->contains('public_id', $privWishId));
+        // Also verify public 2027 resolutions load cleanly in the moderation queue
+        $resRes = $this->postJson('/api/v1/celebrations/resolutions', [
+            'content' => 'Read one kind book every month in 2027.',
+            'display_alias' => 'HopefulReader',
+            'visibility' => 'public',
+        ])->assertStatus(201);
+        $resPublicId = (string) $resRes->json('data.public_id');
+
+        $allQueue = $this->getJson('/api/v1/admin/moderation/queue?type=all&status=pending')->assertOk();
+        $allItems = collect($allQueue->json('data.items'));
+        $this->assertTrue($allItems->contains('public_id', $pubWishId));
+        $this->assertTrue($allItems->contains('public_id', $resPublicId));
+        $this->assertFalse($allItems->contains('public_id', $privWishId));
 
         // Moderator approves public wish -> appears publicly + logs audit entry
         $this->postJson('/api/v1/admin/moderation/decide', [
