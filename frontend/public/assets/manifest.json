@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Licensed 3D models, textures, and audio manifest for HolidayVerse 2026. Every runtime asset must record source, license, attribution, and byte/triangle budget prior to merge.",
+  "budgets": {
+    "plaza_initial_gzip_bytes_max": 2621440,
+    "plaza_triangles_desktop_max": 250000,
+    "plaza_triangles_mobile_max": 120000,
+    "plaza_draw_calls_desktop_max": 120,
+    "plaza_draw_calls_mobile_max": 75
+  },
+  "assets": []
+}

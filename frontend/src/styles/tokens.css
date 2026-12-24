@@ -1,0 +1,77 @@
+/* HolidayVerse 2026 — Warm Winter Night & Candlelight Design Tokens */
+
+:root {
+  /* Palette — Deep Winter Night Sky, Pine, Candlelight Gold & Parchment */
+  --hv-bg-night: #0b1320;
+  --hv-bg-twilight: #132033;
+  --hv-bg-cabin: #1a2638;
+  --hv-bg-parchment: #fbf5e8;
+  --hv-bg-parchment-warm: #f3e8d2;
+
+  --hv-surface-elevated: rgba(19, 32, 51, 0.9);
+  --hv-surface-subtle: rgba(255, 248, 232, 0.06);
+  --hv-border-warm: rgba(235, 198, 128, 0.24);
+  --hv-border-strong: rgba(235, 198, 128, 0.48);
+
+  --hv-text-primary: #f6efe2;
+  --hv-text-secondary: #c9d2df;
+  --hv-text-muted: #93a3b8;
+  --hv-text-ink: #241b15;
+  --hv-text-ink-muted: #5b493c;
+
+  --hv-accent-gold: #e7b963;
+  --hv-accent-gold-hover: #f2ca7d;
+  --hv-accent-ember: #d97642;
+  --hv-accent-pine: #3c7c65;
+  --hv-accent-berry: #b84a53;
+
+  --hv-status-ok: #5bb88c;
+  --hv-status-warn: #e5a94c;
+  --hv-status-error: #e06d6d;
+
+  /* Typography */
+  --hv-font-display: Georgia, 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
+  --hv-font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --hv-font-mono: 'Cascadia Code', Consolas, ui-monospace, monospace;
+
+  /* Type Scale */
+  --hv-text-xs: 0.75rem;
+  --hv-text-sm: 0.875rem;
+  --hv-text-base: 1rem;
+  --hv-text-lg: 1.125rem;
+  --hv-text-xl: 1.375rem;
+  --hv-text-2xl: clamp(1.75rem, 3vw, 2.35rem);
+  --hv-text-hero: clamp(2.15rem, 4.5vw, 3.35rem);
+
+  /* Spacing & Radii */
+  --hv-space-1: 0.25rem;
+  --hv-space-2: 0.5rem;
+  --hv-space-3: 0.75rem;
+  --hv-space-4: 1rem;
+  --hv-space-5: 1.5rem;
+  --hv-space-6: 2rem;
+  --hv-space-8: 3rem;
+
+  --hv-radius-sm: 6px;
+  --hv-radius-md: 12px;
+  --hv-radius-lg: 18px;
+  --hv-radius-pill: 9999px;
+
+  /* Motion */
+  --hv-duration-fast: 150ms;
+  --hv-duration-normal: 280ms;
+  --hv-duration-slow: 520ms;
+  --hv-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Focus & Touch Accessibility */
+  --hv-focus-ring: 0 0 0 3px rgba(231, 185, 99, 0.65);
+  --hv-touch-min: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --hv-duration-fast: 1ms;
+    --hv-duration-normal: 1ms;
+    --hv-duration-slow: 1ms;
+  }
+}

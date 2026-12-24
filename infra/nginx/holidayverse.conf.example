@@ -1,0 +1,76 @@
+# HolidayVerse 2026 — Production Nginx Reverse Proxy Template
+# Phase 1 Baseline Configuration (Finalize TLS cert paths & domain in Phase 8)
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name holidayverse.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name holidayverse.example.com;
+
+    # TLS certificates (provision via Certbot in Phase 8)
+    ssl_certificate     /etc/letsencrypt/live/holidayverse.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/holidayverse.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+
+    # Upload cap enforced ahead of Laravel Memory Lane validator
+    client_max_body_size 6M;
+
+    # 3D / WASM MIME types (R-14 mitigation)
+    include /etc/nginx/mime.types;
+    types {
+        application/wasm wasm;
+        model/gltf-binary glb;
+        model/gltf+json gltf;
+        image/ktx2 ktx2;
+    }
+
+    # OWASP Security Headers
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    # wasm-unsafe-eval is required for Rapier 3D, Draco, and KTX2 WASM without allowing JS eval
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self';" always;
+
+    # Static SPA build output
+    root /var/www/holidayverse/frontend/dist;
+    index index.html;
+
+    # Immutable cache for content-hashed assets & self-hosted decoders
+    location ~* ^/(assets|decoders)/ {
+        expires 30d;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+        try_files $uri =404;
+    }
+
+    # Laravel API & Sanctum endpoints
+    location ~ ^/(api|sanctum)/ {
+        root /var/www/holidayverse/backend/public;
+        try_files $uri /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        root /var/www/holidayverse/backend/public;
+        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        include fastcgi_params;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    # SPA fallback routing (blocks direct access to hidden files)
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

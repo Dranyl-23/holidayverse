@@ -1,0 +1,73 @@
+# HolidayVerse 2026
+
+**HolidayVerse 2026** is a public, explorable 3D Christmas and New Year digital village built with **Vue 3, TypeScript, Vite, Pinia, Vue Router, Three.js, GSAP, Rapier 3D, Laravel, and MySQL 8.0**.
+
+Visitors explore a warm winter plaza without mandatory registration, step inside **The Letter House** for the centerpiece *Letters You Needed* experience, and journey across eight seasonal destinations culminating in the Philippine-time (`Asia/Manila`, UTC+8) countdown to January 1, 2027.
+
+---
+
+## Current Implementation Status
+
+> **Transparent Status Rule:** This README distinguishes verified implemented behavior from planned phases.
+
+| Area | Status | Details |
+|---|---|---|
+| **Phase 1: Foundation & Architecture** | **Completed** | Monorepo scaffold (`frontend/`, `backend/`, `infra/`), Git baseline, engineering skill at `.agents/skills/holidayverse-engineering/`, shared TS/Zod contracts, self-hosted 3D decoders (`draco`, `basis`), WebGL capability probe, Phase 1 Laravel API (`/api/v1/health`, `/api/v1/world/config`) verified against local MySQL/MariaDB. |
+| **Phase 2: 3D World & Environment** | Planned | `WorldManager`, single RAF loop, `SceneManager`, `AssetManager`, `ResourceTracker`, Christmas Village plaza, snow/lighting/audio, 2D fallback view. |
+| **Phase 3: Player Controller & Interaction Engine** | Planned | Desktop + mobile input abstraction, Rapier 3D physics, collision-aware follow camera, proximity + hysteresis interaction manager. |
+| **Phase 4: *Letters You Needed*** | Planned | 8 curated categories, Letter House 3D interior, envelope animation, 8-state FSM, accessible 2D reader, share links. |
+| **Phase 5: Remaining 6 Destinations** | Planned | New Year's Observatory, Cozy Cabin, Mystery Gift Workshop, Wishing Garden, Kindness Square, Memory Lane. |
+| **Phase 6: Backend, CMS & Admin** | Planned | Laravel Sanctum SPA auth, RBAC policies, editorial & moderation queues, immutable audit logs. |
+| **Phase 7–8: Optimization, Security, QA & Deployment** | Planned | Profiling, OWASP security gate, full E2E suite, HTTPS/Nginx VPS rollout. |
+
+---
+
+## Repository Structure
+
+```text
+HolidayVerse/
+├── .agents/skills/holidayverse-engineering/  # Mandatory engineering skill & references
+├── frontend/                                 # Vue 3 + TypeScript + Vite + Three.js + Rapier
+├── backend/                                  # Laravel REST API + MySQL 8.0
+├── infra/                                    # Versioned Nginx & deployment configs
+├── PROJECT_ANALYSIS.md                       # Repository & environment audit
+├── SYSTEM_ARCHITECTURE.md                    # Target system architecture & ERD
+├── IMPLEMENTATION_ROADMAP.md                 # 8-phase execution plan
+├── TECHNICAL_DEBT_REPORT.md                  # Debt register & preventive guardrails
+├── RISK_ASSESSMENT.md                        # Technical, security & schedule risk matrix
+├── PRODUCT_REQUIREMENTS.md                   # Product scope & destination requirements
+├── AGENT_COORDINATION.md                     # Role ownership & integration contracts
+└── CHANGELOG.md                              # Versioned change history
+```
+
+---
+
+## Local Development Setup
+
+### Prerequisites
+- **Node.js** `>= 20.19` & **npm**
+- **PHP** `>= 8.3` with extensions: `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `exif`, `xml`, `zip`, **`gd`** (required for Phase 5 Memory Lane image sanitization), **`intl`**
+- **Composer** `>= 2.7`
+- **MySQL 8.0**
+
+### Frontend (`frontend/`)
+```bash
+cd frontend
+npm install
+npm run dev          # http://localhost:5173 (proxies /api -> http://127.0.0.1:8000)
+npm run typecheck    # Strict TypeScript check
+npm run lint         # ESLint check
+npm run test:unit    # Vitest unit suite
+npm run build        # Production SPA build
+```
+
+### Backend (`backend/`)
+```bash
+cd backend
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate
+php artisan serve    # http://127.0.0.1:8000
+php artisan test     # Pest / PHPUnit suite
+```

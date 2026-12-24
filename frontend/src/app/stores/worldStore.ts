@@ -1,0 +1,140 @@
+import { defineStore } from 'pinia';
+import { ref, computed } from 'vue';
+import {
+  QualityPresetSchema,
+  type HealthStatus,
+  type QualityPreset,
+  type WorldConfig,
+} from '@/contracts';
+import { ApiClientError } from '@/services/apiClient';
+import { fetchApiHealth, fetchWorldConfig } from '@/services/worldService';
+import {
+  probeWebGLCapabilities,
+  type WebGLCapabilityReport,
+} from '@/world/core/webglCapabilities';
+
+const QUALITY_STORAGE_KEY = 'hv2026_quality_preset';
+const AUDIO_STORAGE_KEY = 'hv2026_audio_enabled';
+const REDUCED_MOTION_STORAGE_KEY = 'hv2026_reduced_motion';
+
+function readStoredQuality(fallback: QualityPreset): QualityPreset {
+  try {
+    const raw = window.localStorage.getItem(QUALITY_STORAGE_KEY);
+    const parsed = QualityPresetSchema.safeParse(raw);
+    return parsed.success ? parsed.data : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readStoredBoolean(key: string, fallback: boolean): boolean {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export const useWorldStore = defineStore('world', () => {
+  const webgl = ref<WebGLCapabilityReport>({
+    supported: false,
+    version: 'none',
+    renderer: null,
+    maxTextureSize: 0,
+    recommendedPreset: 'low',
+  });
+
+  const qualityPreset = ref<QualityPreset>('medium');
+  // Audio is strictly opt-in and never autoplays on initial page load
+  const audioEnabled = ref<boolean>(false);
+  const reducedMotion = ref<boolean>(false);
+
+  const config = ref<WorldConfig | null>(null);
+  const health = ref<HealthStatus | null>(null);
+  const loading = ref<boolean>(false);
+  const errorMessage = ref<string | null>(null);
+
+  const isFallback2DMode = computed(() => !webgl.value.supported);
+
+  function initializePreferences(): void {
+    const report = probeWebGLCapabilities();
+    webgl.value = report;
+
+    const systemPrefersReduced =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+    qualityPreset.value = readStoredQuality(report.recommendedPreset);
+    audioEnabled.value = readStoredBoolean(AUDIO_STORAGE_KEY, false);
+    reducedMotion.value = readStoredBoolean(REDUCED_MOTION_STORAGE_KEY, systemPrefersReduced);
+  }
+
+  function setQualityPreset(preset: QualityPreset): void {
+    qualityPreset.value = preset;
+    try {
+      window.localStorage.setItem(QUALITY_STORAGE_KEY, preset);
+    } catch {
+      // Ignore storage quota or private-mode failures
+    }
+  }
+
+  function setAudioEnabled(enabled: boolean): void {
+    audioEnabled.value = enabled;
+    try {
+      window.localStorage.setItem(AUDIO_STORAGE_KEY, String(enabled));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  function setReducedMotion(enabled: boolean): void {
+    reducedMotion.value = enabled;
+    try {
+      window.localStorage.setItem(REDUCED_MOTION_STORAGE_KEY, String(enabled));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  async function loadWorldBootstrap(signal?: AbortSignal): Promise<void> {
+    loading.value = true;
+    errorMessage.value = null;
+
+    try {
+      const [worldCfg, apiHealth] = await Promise.all([
+        fetchWorldConfig(signal),
+        fetchApiHealth(signal),
+      ]);
+      config.value = worldCfg;
+      health.value = apiHealth;
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        errorMessage.value = `${err.message} (${err.code})`;
+      } else {
+        errorMessage.value = 'Unable to reach the HolidayVerse server right now.';
+      }
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  return {
+    webgl,
+    qualityPreset,
+    audioEnabled,
+    reducedMotion,
+    config,
+    health,
+    loading,
+    errorMessage,
+    isFallback2DMode,
+    initializePreferences,
+    setQualityPreset,
+    setAudioEnabled,
+    setReducedMotion,
+    loadWorldBootstrap,
+  };
+});
