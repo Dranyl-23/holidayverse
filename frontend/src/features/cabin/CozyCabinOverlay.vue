@@ -64,14 +64,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         <div class="hv-hearth-copy">
           <h3>Take a Quiet Five-Minute Pause</h3>
           <p>
-            Audio is strictly opt-in and never starts without your click. Blend fireplace crackle,
-            gentle snow wind, and distant winter chimes at your own comfort level.
+            Sounds stay quiet until you turn them on. Mix fireplace crackle, soft pine wind, and
+            gentle winter chimes however you like.
           </p>
           <button type="button" class="hv-audio-toggle" :aria-pressed="worldStore.audioEnabled" @click="toggleAudio">
             <Volume2 v-if="worldStore.audioEnabled" :size="17" aria-hidden="true" />
             <VolumeX v-else :size="17" aria-hidden="true" />
             <span>
-              {{ worldStore.audioEnabled ? 'Cabin Ambience: Playing' : 'Enable Cabin Ambience (Opt-In)' }}
+              {{ worldStore.audioEnabled ? 'Cabin Sounds: Playing' : 'Turn On Cabin Sounds' }}
             </span>
           </button>
         </div>
@@ -114,10 +114,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           :aria-pressed="worldStore.reducedMotion"
           @click="worldStore.setReducedMotion(!worldStore.reducedMotion)"
         >
-          {{ worldStore.reducedMotion ? 'Reduced Motion: Active' : 'Enable Reduced Motion' }}
+          {{ worldStore.reducedMotion ? 'Gentle Motion: On' : 'Turn On Gentle Motion' }}
         </button>
         <button type="button" class="hv-primary-btn" @click="emit('close')">
-          Return to Village (Esc)
+          Back to Village
         </button>
       </div>
     </article>
@@ -133,23 +133,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
-  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding: clamp(1.1rem, 3vw, 2rem);
   overflow-y: auto;
 }
 
 .hv-dest-sheet {
   width: 100%;
   max-width: 680px;
-  max-height: calc(100% - 0.5rem);
+  max-height: min(92%, 680px);
   overflow-y: auto;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-primary);
   border-radius: var(--hv-radius-lg);
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1.4rem, 3.2vw, 2.2rem);
   box-shadow: var(--hv-shadow-elevated);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 1.35rem;
 }
 
 .hv-dest-head {

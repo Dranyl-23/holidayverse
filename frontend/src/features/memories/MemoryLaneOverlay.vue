@@ -218,25 +218,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         />
 
         <label v-if="entryType === 'time_capsule'" class="hv-field">
-          <span>Server-Enforced Unlock Date &amp; Time (Philippine Time, UTC+8)</span>
+          <span>When should this time capsule open? (Philippine Time)</span>
           <input v-model="unlockDate" type="datetime-local">
         </label>
 
         <div v-else class="hv-type-row">
           <label class="hv-chip-radio">
             <input v-model="visibility" type="radio" value="private">
-            <span>Private (Token-Protected)</span>
+            <span>Keep Private (Secret Key)</span>
           </label>
           <label class="hv-chip-radio">
             <input v-model="visibility" type="radio" value="public">
-            <span>Public (Moderated)</span>
+            <span>Share Publicly (Reviewed First)</span>
           </label>
         </div>
 
         <p v-if="!worldStore.config?.features.memory_uploads_enabled" class="hv-upload-note">
-          Photo uploads are intentionally disabled until the server's GD image sanitizer is enabled
-          (protecting against EXIF leaks and unsafe files). Text memories &amp; time capsules are
-          fully active.
+          Photo uploads are coming soon. Written memories and time capsules are open today!
         </p>
 
         <p v-if="submitError" class="hv-err" role="alert">{{ submitError }}</p>
@@ -244,12 +242,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         <div v-if="receipt" class="hv-receipt" role="status">
           <p>{{ receipt.message }}</p>
           <div v-if="receipt.private_token" class="hv-secret-box">
-            <div><strong>Memory ID:</strong> <code>{{ receipt.public_id }}</code></div>
-            <div><strong>One-Time Token:</strong> <code>{{ receipt.private_token }}</code></div>
+            <div><strong>Capsule Code:</strong> <code>{{ receipt.public_id }}</code></div>
+            <div><strong>Secret Key:</strong> <code>{{ receipt.private_token }}</code></div>
             <button type="button" class="hv-mini-btn" @click="copyVaultBundle">
               <Check v-if="copied" :size="14" />
               <Copy v-else :size="14" />
-              <span>{{ copied ? 'Copied Credentials' : 'Copy ID & Token' }}</span>
+              <span>{{ copied ? 'Copied' : 'Copy Code & Key' }}</span>
             </button>
           </div>
         </div>
@@ -262,28 +260,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
       <!-- Private Time Capsule Vault -->
       <form v-else class="hv-form-panel" @submit.prevent="onUnlockCapsule">
         <p class="hv-muted">
-          Private memories and time capsules require your Memory ID and Private Token. Locked
-          capsules remain sealed server-side until their unlock timestamp arrives.
+          Enter your Capsule Code and Secret Key below. Time capsules stay safely sealed until the
+          opening date you chose arrives.
         </p>
-        <input v-model="lookupId" type="text" placeholder="Memory ID (26-character ULID)" aria-label="Memory ID">
-        <input v-model="lookupToken" type="password" placeholder="Private Access Token" aria-label="Private Access Token">
+        <input v-model="lookupId" type="text" placeholder="Your Capsule Code" aria-label="Capsule Code">
+        <input v-model="lookupToken" type="password" placeholder="Your Secret Key" aria-label="Secret Key">
 
         <p v-if="lookupError" class="hv-err" role="alert">{{ lookupError }}</p>
 
         <article v-if="capsuleResult" class="hv-capsule-box">
           <span class="hv-type-tag">
-            {{ capsuleResult.locked ? 'TIME-LOCKED CAPSULE' : 'CAPSULE UNLOCKED' }}
+            {{ capsuleResult.locked ? 'SEALED UNTIL OPENING DATE' : 'CAPSULE OPENED' }}
           </span>
           <h3>{{ capsuleResult.title }}</h3>
           <p v-if="capsuleResult.locked">
-            This time capsule remains sealed by the server until
+            This time capsule stays safely sealed until
             <strong>{{ capsuleResult.unlock_at }}</strong>.
           </p>
           <p v-else>{{ capsuleResult.body }}</p>
         </article>
 
         <button type="submit" class="hv-primary-btn" :disabled="lookupLoading">
-          {{ lookupLoading ? 'Checking Vault…' : 'Open Capsule' }}
+          {{ lookupLoading ? 'Checking…' : 'Open Capsule' }}
         </button>
       </form>
     </article>
@@ -299,23 +297,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
-  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding: clamp(1.1rem, 3vw, 2rem);
   overflow-y: auto;
 }
 
 .hv-dest-sheet {
   width: 100%;
   max-width: 780px;
-  max-height: calc(100% - 0.5rem);
+  max-height: min(92%, 680px);
   overflow-y: auto;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-primary);
   border-radius: var(--hv-radius-lg);
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1.4rem, 3.2vw, 2.2rem);
   box-shadow: var(--hv-shadow-elevated);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 1.35rem;
 }
 
 .hv-dest-head {

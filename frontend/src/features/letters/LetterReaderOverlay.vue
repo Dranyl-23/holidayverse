@@ -291,7 +291,7 @@ async function onShareLetter(): Promise<void> {
   if (!url) return;
   const copied = await copyText(url);
   shareFeedback.value = copied
-    ? 'Public letter link copied — shares only this letter, never your history.'
+    ? 'Link copied — shares only this letter.'
     : url;
 }
 
@@ -410,7 +410,7 @@ onBeforeUnmount(() => {
               :aria-selected="activeTab === 'browse'"
               @click="activeTab = 'browse'"
             >
-              Curated Categories
+              Choose a Theme
             </button>
             <button
               type="button"
@@ -420,7 +420,7 @@ onBeforeUnmount(() => {
               :aria-selected="activeTab === 'saved'"
               @click="activeTab = 'saved'"
             >
-              Saved on This Device ({{ savedLetters.length }})
+              Saved Letters ({{ savedLetters.length }})
             </button>
           </div>
 
@@ -463,7 +463,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div v-if="categoriesLoading" class="hv-loading-note" role="status">
-              Loading curated letter categories…
+              Opening the letter themes…
             </div>
 
             <div v-else-if="categoriesError" class="hv-alert hv-alert--error" role="alert">
@@ -492,13 +492,12 @@ onBeforeUnmount(() => {
           <!-- Saved Locally Tab -->
           <div v-else class="hv-saved-panel">
             <p class="hv-device-note">
-              Saved letters are stored locally in this browser only and are never synchronized
-              across devices or shared with anyone.
+              Saved letters stay privately on this device and are never shared with anyone.
             </p>
 
             <div v-if="savedLetters.length === 0" class="hv-empty-saved">
-              You have not saved any letters on this device yet. Open a letter and tap
-              <strong>Save locally</strong> to keep it here.
+              You have not saved any letters yet. Open a letter and tap
+              <strong>Save Letter</strong> to keep it here.
             </div>
 
             <ul v-else class="hv-saved-list">
@@ -523,7 +522,7 @@ onBeforeUnmount(() => {
               You have read every letter in this category — revisiting with fresh eyes.
             </span>
             <span v-else-if="machine.selectionNotice === 'any_category'" class="hv-meta-note">
-              Selected from the wider curated collection while that category is being refreshed.
+              Picked from our full collection so you always have a warm note waiting.
             </span>
           </div>
 
@@ -570,7 +569,7 @@ onBeforeUnmount(() => {
               >
                 <BookmarkCheck v-if="isCurrentSaved" :size="16" aria-hidden="true" />
                 <Bookmark v-else :size="16" aria-hidden="true" />
-                <span>{{ isCurrentSaved ? 'Saved on Device' : 'Save Locally' }}</span>
+                <span>{{ isCurrentSaved ? 'Saved' : 'Save Letter' }}</span>
               </button>
 
               <button type="button" class="hv-action-pill" @click="onCopyLetter">
@@ -595,8 +594,7 @@ onBeforeUnmount(() => {
             </div>
 
             <p class="hv-privacy-footnote">
-              Favorites are saved on this device only. Shared links reveal only this public
-              letter and never expose visitor history.
+              Saved letters stay privately on this device. Shared links only show this letter.
             </p>
           </footer>
         </div>
@@ -610,11 +608,11 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   z-index: 15;
-  background: rgba(3, 40, 23, 0.72);
+  background: rgba(3, 40, 23, 0.74);
   backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
-  padding: clamp(0.75rem, 2.5vw, 1.75rem);
+  padding: clamp(1.1rem, 3vw, 2rem);
   overflow-y: auto;
 }
 
@@ -658,18 +656,18 @@ onBeforeUnmount(() => {
 /* Warm Cream Editorial Sheet */
 .hv-letter-sheet {
   width: 100%;
-  max-width: 720px;
-  max-height: calc(100% - 0.5rem);
+  max-width: 740px;
+  max-height: min(92%, 680px);
   overflow-y: auto;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-primary);
   border-radius: var(--hv-radius-lg);
   border: 1px solid var(--hv-border-light);
   box-shadow: var(--hv-shadow-elevated);
-  padding: clamp(1.25rem, 3vw, 2.25rem);
+  padding: clamp(1.4rem, 3.2vw, 2.25rem);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 1.35rem;
 }
 
 .hv-sheet-header {

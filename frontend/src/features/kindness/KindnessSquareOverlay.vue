@@ -168,12 +168,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             v-model="alias"
             type="text"
             maxlength="40"
-            placeholder="Optional alias (or remain anonymous)"
-            aria-label="Optional display alias"
+            placeholder="Your name or nickname (optional)"
+            aria-label="Optional display name"
           >
 
           <p class="hv-mod-hint">
-            All public notes pass through moderation before appearing on Kindness Square.
+            Every note is briefly reviewed before appearing on Kindness Square so the wall stays warm and welcoming.
           </p>
 
           <button type="submit" class="hv-primary-btn" :disabled="submitting">
@@ -195,7 +195,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
                     class="hv-small-action"
                     @click="startChainReply(item.public_id)"
                   >
-                    <Link2 :size="13" aria-hidden="true" /> Chain
+                    <Link2 :size="13" aria-hidden="true" /> Add Reply
                   </button>
                   <button
                     type="button"
@@ -240,23 +240,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
-  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding: clamp(1.1rem, 3vw, 2rem);
   overflow-y: auto;
 }
 
 .hv-dest-sheet {
   width: 100%;
   max-width: 840px;
-  max-height: calc(100% - 0.5rem);
+  max-height: min(92%, 680px);
   overflow-y: auto;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-primary);
   border-radius: var(--hv-radius-lg);
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1.4rem, 3.2vw, 2.2rem);
   box-shadow: var(--hv-shadow-elevated);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 1.35rem;
 }
 
 .hv-dest-head {

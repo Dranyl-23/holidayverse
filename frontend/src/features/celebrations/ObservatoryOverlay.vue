@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
         <div class="hv-dest-brand">
           <span class="hv-dest-icon"><Telescope :size="18" aria-hidden="true" /></span>
           <div>
-            <span class="hv-dest-kicker">NEW YEAR'S OBSERVATORY · ASIA/MANILA (UTC+8)</span>
+            <span class="hv-dest-kicker">NEW YEAR'S OBSERVATORY · PHILIPPINE TIME</span>
             <h2 id="obs-title" class="hv-dest-title">Countdown to January 1, 2027</h2>
           </div>
         </div>
@@ -231,7 +231,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="hv-clock-meta">
-            <span>Synced strictly from server Philippine Time ({{ timeSnapshot.manila_iso }})</span>
+            <span>Live official Philippine Time countdown</span>
             <button type="button" class="hv-fireworks-btn" @click="emit('trigger-fireworks')">
               <Sparkles :size="15" aria-hidden="true" />
               <span>Launch Celebration Fireworks</span>
@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
 
-        <p v-else class="hv-muted-dark">Syncing authoritative Philippine Time…</p>
+        <p v-else class="hv-muted-dark">Checking Philippine Time…</p>
       </section>
 
       <!-- 2027 Resolutions Form & Approved Wall -->
@@ -257,18 +257,18 @@ onBeforeUnmount(() => {
             v-model="alias"
             type="text"
             maxlength="40"
-            placeholder="Optional alias (e.g., Stargazer)"
-            aria-label="Optional display alias"
+            placeholder="Your name or nickname (optional)"
+            aria-label="Optional display name"
           >
 
           <div class="hv-vis-row" role="radiogroup" aria-label="Resolution visibility">
             <label class="hv-radio-chip">
               <input v-model="visibility" type="radio" value="public">
-              <span>Public (Moderated)</span>
+              <span>Share Publicly (Reviewed First)</span>
             </label>
             <label class="hv-radio-chip">
               <input v-model="visibility" type="radio" value="private">
-              <span>Private (Sealed)</span>
+              <span>Keep Private</span>
             </label>
           </div>
 
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
               <button type="button" class="hv-mini-btn" @click="copyPrivateToken">
                 <Check v-if="tokenCopied" :size="14" />
                 <Copy v-else :size="14" />
-                <span>{{ tokenCopied ? 'Copied' : 'Copy Token' }}</span>
+                <span>{{ tokenCopied ? 'Copied' : 'Copy Secret Key' }}</span>
               </button>
             </div>
           </div>
@@ -292,7 +292,7 @@ onBeforeUnmount(() => {
         </form>
 
         <section class="hv-feed-card">
-          <h3>Approved 2027 Resolutions</h3>
+          <h3>Shared 2027 Hopes</h3>
           <p v-if="resolutionsLoading" class="hv-muted">Loading resolutions…</p>
           <ul v-else class="hv-feed-list">
             <li v-for="item in resolutions" :key="item.public_id">
@@ -315,23 +315,23 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
-  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding: clamp(1.1rem, 3vw, 2rem);
   overflow-y: auto;
 }
 
 .hv-dest-sheet {
   width: 100%;
   max-width: 820px;
-  max-height: calc(100% - 0.5rem);
+  max-height: min(92%, 680px);
   overflow-y: auto;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-primary);
   border-radius: var(--hv-radius-lg);
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1.4rem, 3.2vw, 2.2rem);
   box-shadow: var(--hv-shadow-elevated);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 1.35rem;
 }
 
 .hv-dest-head {

@@ -92,7 +92,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           <span class="hv-dest-icon"><Gift :size="18" aria-hidden="true" /></span>
           <div>
             <span class="hv-dest-kicker">MYSTERY GIFT WORKSHOP</span>
-            <h2 id="gift-title" class="hv-dest-title">Unwrap a Curated Seasonal Surprise</h2>
+            <h2 id="gift-title" class="hv-dest-title">Unwrap a Holiday Surprise</h2>
           </div>
         </div>
         <button type="button" class="hv-dest-close" aria-label="Close Gift Workshop" @click="emit('close')">
@@ -107,7 +107,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           :class="{ 'hv-chip--active': selectedCategory === null }"
           @click="selectedCategory = null"
         >
-          All Curated Gifts
+          All Gifts
         </button>
         <button
           v-for="cat in categories"
@@ -124,7 +124,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
       <p v-if="errorMessage" class="hv-err" role="alert">{{ errorMessage }}</p>
 
       <section v-if="drawnGift" class="hv-gift-reveal" aria-live="polite">
-        <span class="hv-gift-tag">{{ drawnGift.payload_type }} · {{ drawnGift.category }}</span>
+        <span class="hv-gift-tag">{{ drawnGift.category.replace(/-/g, ' ') }}</span>
         <h3 class="hv-gift-name">{{ drawnGift.title }}</h3>
         <p class="hv-gift-desc">{{ drawnGift.description }}</p>
         <blockquote v-if="extractHighlightText(drawnGift.payload)" class="hv-gift-quote">
@@ -147,7 +147,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           <span>{{ loading ? 'Unwrapping…' : drawnGift ? 'Unwrap Another Surprise' : 'Unwrap Mystery Gift' }}</span>
         </button>
         <button type="button" class="hv-outline-btn" @click="emit('close')">
-          Return to Village (Esc)
+          Back to Village
         </button>
       </div>
     </article>
@@ -163,23 +163,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
-  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding: clamp(1.1rem, 3vw, 2rem);
   overflow-y: auto;
 }
 
 .hv-dest-sheet {
   width: 100%;
   max-width: 680px;
-  max-height: calc(100% - 0.5rem);
+  max-height: min(92%, 680px);
   overflow-y: auto;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-primary);
   border-radius: var(--hv-radius-lg);
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1.4rem, 3.2vw, 2.2rem);
   box-shadow: var(--hv-shadow-elevated);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 1.35rem;
 }
 
 .hv-dest-head {

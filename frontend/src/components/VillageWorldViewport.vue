@@ -4,16 +4,16 @@ import {
   Activity,
   ArrowLeft,
   Gamepad2,
-  HelpCircle,
   MailOpen,
   Map,
   Maximize2,
   Minimize2,
-  Pause,
-  Play,
   RefreshCw,
+  Settings,
+  Sparkles,
   Volume2,
   VolumeX,
+  X,
 } from '@lucide/vue';
 import {
   QUALITY_PRESETS,
@@ -46,6 +46,12 @@ const emit = defineEmits<{
   'open-2d-map': [];
 }>();
 
+const QUALITY_LABELS: Record<QualityPreset, string> = {
+  low: 'Simple',
+  medium: 'Balanced',
+  high: 'Best',
+};
+
 const worldStore = useWorldStore();
 const canvasHost = ref<HTMLElement | null>(null);
 
@@ -58,7 +64,7 @@ const runtimeError = ref<string | null>(null);
 const interactionError = ref<string | null>(null);
 const contextLost = ref(false);
 const isPaused = ref(false);
-const isPauseMenuOpen = ref(false);
+const isSettingsOpen = ref(false);
 const isExpanded = ref(false);
 const showTelemetry = ref(false);
 const showTouchControls = ref(false);
@@ -157,13 +163,7 @@ async function mountWorld(): Promise<void> {
             onCloseLetterReader();
             return;
           }
-          if (isExpanded.value && !isPauseMenuOpen.value) {
-            isPauseMenuOpen.value = true;
-            isPaused.value = true;
-            worldManager?.setPaused(true);
-          } else {
-            togglePauseMenu();
-          }
+          toggleSettingsModal();
         },
         onInteractionError: (msg) => {
           interactionError.value = msg;
@@ -186,14 +186,14 @@ async function mountWorld(): Promise<void> {
   }
 }
 
-function togglePauseMenu(): void {
-  isPauseMenuOpen.value = !isPauseMenuOpen.value;
-  isPaused.value = isPauseMenuOpen.value;
+function toggleSettingsModal(): void {
+  isSettingsOpen.value = !isSettingsOpen.value;
+  isPaused.value = isSettingsOpen.value;
   worldManager?.setPaused(isPaused.value);
 }
 
-function resumeFromPause(): void {
-  isPauseMenuOpen.value = false;
+function closeSettingsModal(): void {
+  isSettingsOpen.value = false;
   isPaused.value = false;
   worldManager?.setPaused(false);
 }
@@ -210,10 +210,19 @@ function toggleAudio(): void {
   worldStore.setAudioEnabled(!worldStore.audioEnabled);
 }
 
+function toggleReducedMotion(): void {
+  worldStore.setReducedMotion(!worldStore.reducedMotion);
+}
+
 function onSelectLandmark(id: DestinationId): void {
   emit('select-landmark', id);
-  resumeFromPause();
+  closeSettingsModal();
   worldManager?.travelToLandmark(id);
+}
+
+function onSwitchTo2D(): void {
+  closeSettingsModal();
+  emit('open-2d-map');
 }
 
 function onJoystickMove(x: number, y: number): void {
@@ -277,14 +286,14 @@ function onResetEnvelope(): void {
 }
 
 async function onEnterLetterHouseDirect(): Promise<void> {
-  resumeFromPause();
+  closeSettingsModal();
   await worldManager?.enterLetterHouse();
 }
 
 async function onReturnToPlaza(): Promise<void> {
   isLetterReaderOpen.value = false;
   closeLetterDeskCallback = null;
-  resumeFromPause();
+  closeSettingsModal();
   await worldManager?.returnToVillagePlaza('letter-house');
 }
 
@@ -347,7 +356,7 @@ onBeforeUnmount(() => {
   >
     <div ref="canvasHost" class="hv-canvas-host" />
 
-    <!-- Top HUD Stack -->
+    <!-- Minimal Single-Row Top HUD -->
     <div class="hv-hud-top-stack">
       <div class="hv-hud-top">
         <div class="hv-hud-title-pill">
@@ -357,8 +366,8 @@ onBeforeUnmount(() => {
             <span>
               {{
                 activeSceneId === 'letter-house'
-                  ? 'Inside The Letter House · Approach desk & press E to open a letter'
-                  : 'WASD / Arrows Walk · Drag Look · E Interact · Esc Pause'
+                  ? 'Walk up to the desk & press E to read a letter'
+                  : 'Walk with arrows or WASD · Drag to look · Press E to visit'
               }}
             </span>
           </div>
@@ -382,7 +391,7 @@ onBeforeUnmount(() => {
             @click="onReturnToPlaza"
           >
             <ArrowLeft :size="16" aria-hidden="true" />
-            <span>Exit to Plaza</span>
+            <span>Back to Plaza</span>
           </button>
 
           <button
@@ -395,82 +404,23 @@ onBeforeUnmount(() => {
             <span>Letter House</span>
           </button>
 
-          <div class="hv-hud-quality" role="group" aria-label="3D Graphics Quality">
-            <button
-              v-for="preset in QUALITY_PRESETS"
-              :key="preset"
-              type="button"
-              class="hv-hud-qbtn"
-              :class="{ 'hv-hud-qbtn--active': worldStore.qualityPreset === preset }"
-              :aria-pressed="worldStore.qualityPreset === preset"
-              @click="selectQuality(preset)"
-            >
-              {{ preset.slice(0, 3).toUpperCase() }}
-            </button>
-          </div>
-
           <button
             type="button"
             class="hv-hud-btn"
-            :aria-pressed="showTouchControls"
-            title="Toggle virtual touch joystick"
-            @click="showTouchControls = !showTouchControls"
+            :class="{ 'hv-hud-btn--active': isSettingsOpen }"
+            :aria-expanded="isSettingsOpen"
+            title="Village Settings & Controls (Esc)"
+            @click="toggleSettingsModal"
           >
-            <Gamepad2 :size="16" aria-hidden="true" />
-            <span class="hv-hud-btn-text">Touch</span>
+            <Settings :size="16" aria-hidden="true" />
+            <span>Settings</span>
           </button>
 
           <button
             type="button"
-            class="hv-hud-btn"
-            :aria-pressed="worldStore.audioEnabled"
-            :title="worldStore.audioEnabled ? 'Mute winter ambience' : 'Enable winter ambience'"
-            @click="toggleAudio"
-          >
-            <Volume2 v-if="worldStore.audioEnabled" :size="16" aria-hidden="true" />
-            <VolumeX v-else :size="16" aria-hidden="true" />
-            <span class="hv-hud-btn-text">
-              {{ worldStore.audioEnabled ? 'Audio On' : 'Audio Off' }}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            class="hv-hud-btn"
-            :aria-pressed="isPauseMenuOpen"
-            title="Controls and Pause Menu (Esc)"
-            @click="togglePauseMenu"
-          >
-            <Play v-if="isPaused" :size="16" aria-hidden="true" />
-            <Pause v-else :size="16" aria-hidden="true" />
-            <span class="hv-hud-btn-text">{{ isPaused ? 'Resume' : 'Pause' }}</span>
-          </button>
-
-          <button
-            type="button"
-            class="hv-hud-btn"
-            :aria-pressed="showTelemetry"
-            title="Toggle live 3D telemetry"
-            @click="showTelemetry = !showTelemetry"
-          >
-            <Activity :size="16" aria-hidden="true" />
-            <span class="hv-hud-btn-text">Stats</span>
-          </button>
-
-          <button
-            type="button"
-            class="hv-hud-btn"
-            title="Switch to accessible 2D village map"
-            @click="emit('open-2d-map')"
-          >
-            <Map :size="16" aria-hidden="true" />
-            <span class="hv-hud-btn-text">2D Map</span>
-          </button>
-
-          <button
-            type="button"
-            class="hv-hud-btn"
-            :aria-label="isExpanded ? 'Exit full viewport' : 'Expand 3D village'"
+            class="hv-hud-btn hv-hud-btn--icon"
+            :aria-label="isExpanded ? 'Exit full screen' : 'Expand 3D village'"
+            :title="isExpanded ? 'Exit full screen' : 'Expand 3D village'"
             @click="toggleExpand"
           >
             <Minimize2 v-if="isExpanded" :size="16" aria-hidden="true" />
@@ -479,24 +429,23 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Optional 1 Hz Performance & Position Telemetry Panel -->
+      <!-- Optional Performance Info Bar (toggled inside Settings) -->
       <div v-if="showTelemetry && telemetry" class="hv-telemetry" aria-live="polite">
         <span>FPS: <strong>{{ telemetry.fps }}</strong></span>
         <span>Calls: <strong>{{ telemetry.drawCalls }}</strong></span>
         <span>Tris: <strong>{{ telemetry.triangles.toLocaleString() }}</strong></span>
         <span>Geo: <strong>{{ telemetry.geometries }}</strong></span>
         <span>Tex: <strong>{{ telemetry.textures }}</strong></span>
-        <span>Pos: <strong>({{ telemetry.playerX }}, {{ telemetry.playerZ }})</strong></span>
         <button type="button" class="hv-telemetry-reload" @click="onReloadSceneCheck">
-          Reload Scene
+          Refresh View
         </button>
       </div>
 
-      <!-- Recoverable Interaction Error Toast -->
+      <!-- Friendly Recoverable Notice Toast -->
       <div v-if="interactionError" class="hv-error-toast" role="alert">
         <span>{{ interactionError }}</span>
         <button type="button" class="hv-toast-close" @click="interactionError = null">
-          Dismiss
+          Okay
         </button>
       </div>
     </div>
@@ -505,7 +454,7 @@ onBeforeUnmount(() => {
     <InteractionPromptHud
       v-if="
         !isLoading &&
-          !isPauseMenuOpen &&
+          !isSettingsOpen &&
           !activeInspectionCard &&
           !isLetterReaderOpen &&
           !activeDestinationExperience
@@ -520,7 +469,7 @@ onBeforeUnmount(() => {
       v-if="
         showTouchControls &&
           !isLoading &&
-          !isPauseMenuOpen &&
+          !isSettingsOpen &&
           !activeInspectionCard &&
           !isLetterReaderOpen &&
           !activeDestinationExperience
@@ -536,23 +485,25 @@ onBeforeUnmount(() => {
     <!-- Bottom Quick-Travel Landmark Bar -->
     <nav
       v-if="activeSceneId === 'christmas-village'"
-      class="hv-hud-bottom"
-      aria-label="Village landmark quick travel"
+      class="hv-hud-bottom-wrap"
+      aria-label="Visit a village destination"
     >
-      <button
-        v-for="item in VILLAGE_LANDMARKS"
-        :key="item.id"
-        type="button"
-        class="hv-landmark-chip"
-        :class="{ 'hv-landmark-chip--active': item.id === focusedLandmark }"
-        :aria-pressed="item.id === focusedLandmark"
-        @click="onSelectLandmark(item.id)"
-      >
-        {{ item.shortLabel }}
-      </button>
+      <div class="hv-hud-bottom">
+        <button
+          v-for="item in VILLAGE_LANDMARKS"
+          :key="item.id"
+          type="button"
+          class="hv-landmark-chip"
+          :class="{ 'hv-landmark-chip--active': item.id === focusedLandmark }"
+          :aria-pressed="item.id === focusedLandmark"
+          @click="onSelectLandmark(item.id)"
+        >
+          {{ item.shortLabel }}
+        </button>
+      </div>
     </nav>
 
-    <!-- Letters You Needed Accessible 2D Reading Overlay -->
+    <!-- Letters You Needed Reading Overlay -->
     <LetterReaderOverlay
       :open="isLetterReaderOpen"
       :play-envelope-animation="onPlayEnvelopeAnimation"
@@ -560,7 +511,7 @@ onBeforeUnmount(() => {
       @close="onCloseLetterReader"
     />
 
-    <!-- Phase 5 Interactive Destination Overlays -->
+    <!-- Interactive Destination Overlays -->
     <ObservatoryOverlay
       :open="activeDestinationExperience === 'new-years-observatory'"
       @close="onCloseDestinationExperience"
@@ -592,54 +543,149 @@ onBeforeUnmount(() => {
     <!-- Destination / Signpost Inspection Dialog -->
     <DestinationInspectModal :card="activeInspectionCard" @close="onCloseInspectionCard" />
 
-    <!-- Pause & Controls Help Overlay (Escape) -->
+    <!-- Consolidated In-Game Village Settings & Controls Dialog -->
     <div
-      v-if="isPauseMenuOpen && !isLoading"
+      v-if="isSettingsOpen && !isLoading"
       class="hv-overlay"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="pause-title"
+      aria-labelledby="settings-title"
     >
-      <div class="hv-overlay-card hv-pause-card">
-        <span class="hv-overlay-kicker">
-          <HelpCircle :size="14" aria-hidden="true" />
-          <span>VILLAGE PAUSED · CONTROLS</span>
-        </span>
-        <h3 id="pause-title">Exploring HolidayVerse 2026</h3>
+      <div class="hv-overlay-card hv-settings-card">
+        <header class="hv-settings-head">
+          <div>
+            <span class="hv-overlay-kicker">
+              <Settings :size="14" aria-hidden="true" />
+              <span>VILLAGE SETTINGS</span>
+            </span>
+            <h3 id="settings-title">Customize Your Visit</h3>
+          </div>
+          <button
+            type="button"
+            class="hv-settings-close"
+            aria-label="Close Settings"
+            @click="closeSettingsModal"
+          >
+            <X :size="18" aria-hidden="true" />
+          </button>
+        </header>
 
-        <dl class="hv-controls-legend">
-          <div>
-            <dt>Walk / Sprint</dt>
-            <dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or Arrows · Hold <kbd>Shift</kbd></dd>
+        <!-- Visual Quality -->
+        <div class="hv-settings-group">
+          <span id="ingame-quality-label" class="hv-settings-label">Visual Quality</span>
+          <div class="hv-settings-segmented" role="group" aria-labelledby="ingame-quality-label">
+            <button
+              v-for="preset in QUALITY_PRESETS"
+              :key="preset"
+              type="button"
+              class="hv-seg-pill"
+              :class="{ 'hv-seg-pill--active': worldStore.qualityPreset === preset }"
+              :aria-pressed="worldStore.qualityPreset === preset"
+              @click="selectQuality(preset)"
+            >
+              {{ QUALITY_LABELS[preset] }}
+            </button>
           </div>
-          <div>
-            <dt>Rotate Camera</dt>
-            <dd>Drag on canvas (Desktop) · Right Look Pad (Mobile)</dd>
-          </div>
-          <div>
-            <dt>Interact / Jump</dt>
-            <dd><kbd>E</kbd> or Tap Prompt · <kbd>Space</kbd> Jump</dd>
-          </div>
-          <div>
-            <dt>Pause / Cancel</dt>
-            <dd><kbd>Esc</kbd> closes any active dialog or toggles Pause</dd>
-          </div>
-        </dl>
+        </div>
+
+        <!-- Comfort & Display Toggles -->
+        <div class="hv-settings-toggles">
+          <button
+            type="button"
+            class="hv-setting-row"
+            :class="{ 'hv-setting-row--on': worldStore.audioEnabled }"
+            :aria-pressed="worldStore.audioEnabled"
+            @click="toggleAudio"
+          >
+            <span class="hv-setting-left">
+              <Volume2 v-if="worldStore.audioEnabled" :size="17" aria-hidden="true" />
+              <VolumeX v-else :size="17" aria-hidden="true" />
+              <span>Winter Sounds</span>
+            </span>
+            <strong class="hv-setting-state">{{ worldStore.audioEnabled ? 'On' : 'Off' }}</strong>
+          </button>
+
+          <button
+            type="button"
+            class="hv-setting-row"
+            :class="{ 'hv-setting-row--on': worldStore.reducedMotion }"
+            :aria-pressed="worldStore.reducedMotion"
+            @click="toggleReducedMotion"
+          >
+            <span class="hv-setting-left">
+              <Sparkles :size="17" aria-hidden="true" />
+              <span>Gentle Motion</span>
+            </span>
+            <strong class="hv-setting-state">{{ worldStore.reducedMotion ? 'On' : 'Off' }}</strong>
+          </button>
+
+          <button
+            type="button"
+            class="hv-setting-row"
+            :class="{ 'hv-setting-row--on': showTouchControls }"
+            :aria-pressed="showTouchControls"
+            @click="showTouchControls = !showTouchControls"
+          >
+            <span class="hv-setting-left">
+              <Gamepad2 :size="17" aria-hidden="true" />
+              <span>On-Screen Touch Controls</span>
+            </span>
+            <strong class="hv-setting-state">{{ showTouchControls ? 'Shown' : 'Hidden' }}</strong>
+          </button>
+
+          <button
+            type="button"
+            class="hv-setting-row"
+            :class="{ 'hv-setting-row--on': showTelemetry }"
+            :aria-pressed="showTelemetry"
+            @click="showTelemetry = !showTelemetry"
+          >
+            <span class="hv-setting-left">
+              <Activity :size="17" aria-hidden="true" />
+              <span>Performance Info</span>
+            </span>
+            <strong class="hv-setting-state">{{ showTelemetry ? 'Shown' : 'Hidden' }}</strong>
+          </button>
+        </div>
+
+        <!-- Simple How-To-Explore Guide -->
+        <div class="hv-settings-guide">
+          <span class="hv-settings-label">How to Explore</span>
+          <dl class="hv-controls-legend">
+            <div>
+              <dt>Walk / Run</dt>
+              <dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or Arrow keys · Hold <kbd>Shift</kbd></dd>
+            </div>
+            <div>
+              <dt>Look Around</dt>
+              <dd>Click &amp; drag on screen (or touch Look Pad)</dd>
+            </div>
+            <div>
+              <dt>Visit / Jump</dt>
+              <dd>Press <kbd>E</kbd> near a place · <kbd>Space</kbd> to hop</dd>
+            </div>
+            <div>
+              <dt>Settings</dt>
+              <dd>Press <kbd>Esc</kbd> anytime to pause or close a panel</dd>
+            </div>
+          </dl>
+        </div>
 
         <div class="hv-overlay-actions">
           <button
             type="button"
             class="hv-overlay-btn hv-overlay-btn--primary"
-            @click="resumeFromPause"
+            @click="closeSettingsModal"
           >
             Resume Exploring
           </button>
           <button
             type="button"
             class="hv-overlay-btn hv-overlay-btn--outline"
-            @click="emit('open-2d-map')"
+            @click="onSwitchTo2D"
           >
-            Switch to 2D Map
+            <Map :size="15" aria-hidden="true" />
+            <span>Switch to 2D Map</span>
           </button>
         </div>
       </div>
@@ -648,7 +694,7 @@ onBeforeUnmount(() => {
     <!-- Loading Progress Overlay -->
     <div v-if="isLoading" class="hv-overlay" role="status" aria-live="polite">
       <div class="hv-overlay-card">
-        <span class="hv-overlay-kicker">PREPARING VILLAGE &amp; PHYSICS</span>
+        <span class="hv-overlay-kicker">GETTING THE VILLAGE READY</span>
         <h3>Lighting the Christmas Plaza…</h3>
         <div class="hv-progress-bar">
           <div class="hv-progress-fill" :style="{ width: `${loadPercent}%` }" />
@@ -657,24 +703,24 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Recoverable Error or WebGL Context Loss Overlay -->
+    <!-- Friendly Recovery Overlay -->
     <div v-else-if="runtimeError || contextLost" class="hv-overlay" role="alert">
       <div class="hv-overlay-card">
-        <span class="hv-overlay-kicker">3D VIEWPORT RECOVERY</span>
+        <span class="hv-overlay-kicker">3D VIEW PAUSED</span>
         <h3>
-          {{ contextLost ? 'Graphics Context Interrupted' : 'Unable to Render 3D Village' }}
+          {{ contextLost ? '3D Graphics Took a Quick Pause' : 'Unable to Open the 3D Village' }}
         </h3>
         <p>
           {{
             contextLost
-              ? 'Your device temporarily paused WebGL graphics. You can reload the scene or switch cleanly to the 2D village map.'
-              : runtimeError
+              ? 'Your device paused the 3D view for a moment. Reload the village or switch to the cozy 2D map instead.'
+              : 'We could not load the 3D view on this device right now. Try again or enjoy the cozy 2D village map.'
           }}
         </p>
         <div class="hv-overlay-actions">
           <button type="button" class="hv-overlay-btn hv-overlay-btn--primary" @click="mountWorld">
             <RefreshCw :size="15" aria-hidden="true" />
-            <span>Retry 3D World</span>
+            <span>Try 3D Again</span>
           </button>
           <button
             type="button"
@@ -682,7 +728,7 @@ onBeforeUnmount(() => {
             @click="emit('open-2d-map')"
           >
             <Map :size="15" aria-hidden="true" />
-            <span>Use 2D Village Map</span>
+            <span>Open 2D Map</span>
           </button>
         </div>
       </div>
@@ -694,7 +740,7 @@ onBeforeUnmount(() => {
 .hv-world-frame {
   position: relative;
   width: 100%;
-  height: clamp(500px, 70vh, 700px);
+  height: clamp(540px, 74vh, 720px);
   border-radius: var(--hv-radius-xl);
   overflow: hidden;
   background: var(--hv-bg-emerald-deep);
@@ -718,16 +764,16 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
-/* Top HUD Stack */
+/* Top HUD Stack — generous breathing room, single sleek row */
 .hv-hud-top-stack {
   position: absolute;
-  top: 1rem;
-  left: 1rem;
-  right: 1rem;
+  top: 1.25rem;
+  left: 1.25rem;
+  right: 1.25rem;
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.65rem;
   pointer-events: none;
 }
 
@@ -736,7 +782,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.65rem;
+  gap: 0.75rem;
 }
 
 .hv-hud-title-pill,
@@ -749,12 +795,12 @@ onBeforeUnmount(() => {
 .hv-hud-title-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.5rem 1rem;
+  gap: 0.7rem;
+  padding: 0.55rem 1.1rem;
   border-radius: var(--hv-radius-pill);
-  background: rgba(3, 40, 23, 0.78);
+  background: rgba(3, 40, 23, 0.76);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
   color: var(--hv-ink-on-dark);
 }
 
@@ -769,70 +815,60 @@ onBeforeUnmount(() => {
 .hv-hud-title-copy {
   display: flex;
   flex-direction: column;
+  gap: 0.1rem;
   line-height: 1.2;
 }
 
 .hv-hud-title-copy strong {
   font-family: var(--hv-font-display);
-  font-size: 0.92rem;
+  font-size: 0.94rem;
   font-weight: 600;
 }
 
 .hv-hud-title-copy span {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   color: var(--hv-ink-on-dark-muted);
 }
 
 .hv-hud-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
-}
-
-.hv-hud-quality {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--hv-radius-pill);
-  background: rgba(3, 40, 23, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(10px);
-}
-
-.hv-hud-qbtn {
-  min-height: 34px;
-  padding: 0.2rem 0.6rem;
-  border: none;
-  border-radius: var(--hv-radius-pill);
-  background: transparent;
-  color: var(--hv-ink-on-dark-muted);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.hv-hud-qbtn--active {
-  background: var(--hv-brand-emerald-bright);
-  color: #032817;
+  gap: 0.55rem;
 }
 
 .hv-hud-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  min-height: 40px;
-  padding: 0.38rem 0.8rem;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 42px;
+  padding: 0.45rem 1rem;
   border-radius: var(--hv-radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(3, 40, 23, 0.78);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
   color: var(--hv-ink-on-dark);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 
 .hv-hud-btn:hover {
-  border-color: rgba(255, 255, 255, 0.36);
+  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(5, 58, 34, 0.88);
+}
+
+.hv-hud-btn--active {
+  background: var(--hv-bg-cream);
+  border-color: var(--hv-bg-cream);
+  color: var(--hv-brand-green);
+}
+
+.hv-hud-btn--icon {
+  width: 42px;
+  padding: 0;
 }
 
 .hv-hud-btn--accent {
@@ -841,16 +877,21 @@ onBeforeUnmount(() => {
   color: var(--hv-ink-on-brand);
 }
 
-/* Telemetry & Error Toast */
+.hv-hud-btn--accent:hover {
+  background: #e6390b;
+  border-color: #e6390b;
+}
+
+/* Telemetry & Notice Toast */
 .hv-telemetry {
   align-self: flex-end;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: var(--hv-radius-md);
-  background: rgba(3, 40, 23, 0.88);
+  gap: 0.75rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(3, 40, 23, 0.86);
   border: 1px solid rgba(0, 184, 101, 0.42);
   color: var(--hv-ink-on-dark);
   font-family: var(--hv-font-mono);
@@ -860,7 +901,7 @@ onBeforeUnmount(() => {
 
 .hv-telemetry-reload {
   min-height: 28px;
-  padding: 0.15rem 0.6rem;
+  padding: 0.15rem 0.65rem;
   border-radius: var(--hv-radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: transparent;
@@ -878,7 +919,7 @@ onBeforeUnmount(() => {
   background: #42130c;
   border: 1px solid var(--hv-accent-vermilion);
   color: #ffe8e3;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
 }
 
 .hv-toast-close {
@@ -888,22 +929,34 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.3);
   background: transparent;
   color: #ffffff;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
 }
 
-/* Bottom Landmark Bar */
-.hv-hud-bottom {
+/* Bottom Landmark Quick-Travel Dock */
+.hv-hud-bottom-wrap {
   position: absolute;
-  left: 1rem;
-  right: 1rem;
-  bottom: 1rem;
+  left: 1.25rem;
+  right: 1.25rem;
+  bottom: 1.25rem;
   z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.hv-hud-bottom {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  max-width: 100%;
+  padding: 0.35rem;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(3, 40, 23, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
   overflow-x: auto;
   scrollbar-width: none;
-  -ms-overflow-style: none;
 }
 
 .hv-hud-bottom::-webkit-scrollbar {
@@ -912,52 +965,87 @@ onBeforeUnmount(() => {
 
 .hv-landmark-chip {
   flex-shrink: 0;
-  min-height: 38px;
-  padding: 0.4rem 0.95rem;
+  min-height: 36px;
+  padding: 0.38rem 0.95rem;
   border-radius: var(--hv-radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(3, 40, 23, 0.78);
-  backdrop-filter: blur(10px);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--hv-ink-on-dark);
   font-size: 0.8rem;
   font-weight: 600;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.hv-landmark-chip:hover {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .hv-landmark-chip--active {
   background: var(--hv-bg-cream);
-  border-color: var(--hv-bg-cream);
   color: var(--hv-brand-green);
 }
 
-/* Overlays & Pause Menu */
+.hv-landmark-chip--active:hover {
+  background: var(--hv-bg-cream);
+}
+
+/* Settings, Loading & Recovery Overlays */
 .hv-overlay {
   position: absolute;
   inset: 0;
-  z-index: 14;
-  background: rgba(3, 40, 23, 0.84);
-  backdrop-filter: blur(12px);
+  z-index: 16;
+  background: rgba(3, 40, 23, 0.8);
+  backdrop-filter: blur(10px);
   display: grid;
   place-items: center;
-  padding: var(--hv-space-5);
+  padding: clamp(1rem, 3vw, 2rem);
+  overflow-y: auto;
 }
 
 .hv-overlay-card {
-  max-width: 480px;
+  max-width: 500px;
   width: 100%;
+  max-height: min(92%, 680px);
+  overflow-y: auto;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-body);
   border-radius: var(--hv-radius-lg);
-  padding: var(--hv-space-6);
+  border: 1px solid var(--hv-border-light);
+  box-shadow: var(--hv-shadow-elevated);
+  padding: clamp(1.35rem, 3vw, 2rem);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-3);
+  gap: 1.15rem;
   text-align: center;
   align-items: center;
 }
 
-.hv-pause-card {
+.hv-settings-card {
   text-align: left;
   align-items: stretch;
+}
+
+.hv-settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--hv-border-light);
+}
+
+.hv-settings-close {
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-white);
+  color: var(--hv-ink-primary);
+  display: grid;
+  place-items: center;
 }
 
 .hv-overlay-kicker {
@@ -971,83 +1059,148 @@ onBeforeUnmount(() => {
 }
 
 .hv-overlay-card h3 {
-  font-size: 1.5rem;
+  margin-top: 0.15rem;
+  font-size: 1.45rem;
+  color: var(--hv-brand-green);
+}
+
+.hv-settings-group,
+.hv-settings-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.hv-settings-label {
+  font-size: var(--hv-text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--hv-ink-muted);
+}
+
+.hv-settings-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+  padding: 0.3rem;
+  border-radius: var(--hv-radius-pill);
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
+}
+
+.hv-seg-pill {
+  min-height: 38px;
+  border: none;
+  border-radius: var(--hv-radius-pill);
+  background: transparent;
+  color: var(--hv-ink-body);
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+}
+
+.hv-seg-pill--active {
+  background: var(--hv-brand-green);
+  color: var(--hv-ink-on-brand);
+}
+
+.hv-settings-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hv-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 46px;
+  padding: 0.55rem 0.95rem;
+  border-radius: var(--hv-radius-md);
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-white);
+  color: var(--hv-ink-primary);
+  font-size: var(--hv-text-sm);
+  font-weight: 500;
+}
+
+.hv-setting-row--on {
+  border-color: rgba(0, 96, 52, 0.38);
+  background: rgba(0, 96, 52, 0.06);
+}
+
+.hv-setting-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.hv-setting-state {
+  font-size: var(--hv-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--hv-brand-green);
 }
 
 .hv-controls-legend {
-  margin: 0.25rem 0;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: var(--hv-radius-md);
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.55rem;
 }
 
-.hv-controls-legend > div {
-  padding-bottom: 0.55rem;
-  border-bottom: 1px solid var(--hv-border-light);
-}
-
-.hv-controls-legend > div:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
+.hv-controls-legend div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: var(--hv-text-xs);
 }
 
 .hv-controls-legend dt {
-  font-size: var(--hv-text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--hv-ink-muted);
+  font-weight: 700;
+  color: var(--hv-ink-primary);
+  flex-shrink: 0;
 }
 
 .hv-controls-legend dd {
-  margin: 0.15rem 0 0;
-  font-size: var(--hv-text-sm);
-  color: var(--hv-ink-primary);
+  margin: 0;
+  color: var(--hv-ink-body);
+  text-align: right;
 }
 
 .hv-controls-legend kbd {
   display: inline-block;
-  padding: 0.1rem 0.4rem;
+  padding: 0.1rem 0.42rem;
   border-radius: 6px;
-  background: var(--hv-bg-white);
+  background: var(--hv-bg-cream);
   border: 1px solid var(--hv-border-light);
   font-family: var(--hv-font-mono);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.hv-progress-bar {
-  width: 100%;
-  height: 8px;
-  border-radius: var(--hv-radius-pill);
-  background: rgba(0, 96, 52, 0.12);
-  overflow: hidden;
-}
-
-.hv-progress-fill {
-  height: 100%;
-  background: var(--hv-brand-green);
-  transition: width 180ms ease-out;
-}
-
-.hv-progress-label {
-  font-family: var(--hv-font-mono);
-  font-size: var(--hv-text-xs);
-  color: var(--hv-ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--hv-brand-green);
 }
 
 .hv-overlay-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--hv-space-2);
-  margin-top: var(--hv-space-2);
+  gap: 0.65rem;
+  padding-top: 0.25rem;
 }
 
 .hv-overlay-btn {
+  flex: 1 1 160px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.45rem;
+  min-height: 44px;
   padding: 0.6rem 1.25rem;
   border-radius: var(--hv-radius-pill);
   font-size: var(--hv-text-sm);
@@ -1066,13 +1219,55 @@ onBeforeUnmount(() => {
   color: var(--hv-ink-primary);
 }
 
+.hv-progress-bar {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(0, 96, 52, 0.12);
+  overflow: hidden;
+}
+
+.hv-progress-fill {
+  height: 100%;
+  border-radius: var(--hv-radius-pill);
+  background: linear-gradient(90deg, var(--hv-brand-green), var(--hv-brand-emerald-bright));
+  transition: width 220ms ease;
+}
+
+.hv-progress-label {
+  font-family: var(--hv-font-mono);
+  font-size: var(--hv-text-xs);
+  color: var(--hv-ink-muted);
+}
+
 @media (max-width: 720px) {
-  .hv-hud-btn-text {
-    display: none;
+  .hv-world-frame {
+    height: clamp(500px, 72dvh, 660px);
+  }
+
+  .hv-hud-top-stack {
+    top: 0.85rem;
+    left: 0.85rem;
+    right: 0.85rem;
   }
 
   .hv-hud-title-copy span {
     display: none;
+  }
+
+  .hv-hud-bottom-wrap {
+    left: 0.85rem;
+    right: 0.85rem;
+    bottom: 0.85rem;
+  }
+
+  .hv-controls-legend div {
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .hv-controls-legend dd {
+    text-align: left;
   }
 }
 </style>

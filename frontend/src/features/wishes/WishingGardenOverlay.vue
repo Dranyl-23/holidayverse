@@ -172,7 +172,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           :aria-selected="tab === 'stars'"
           @click="tab = 'stars'"
         >
-          Approved Wish Stars
+          Glowing Wishes
         </button>
         <button
           type="button"
@@ -243,23 +243,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         </label>
 
         <label class="hv-field">
-          <span>Optional Alias</span>
-          <input v-model="alias" type="text" maxlength="40" placeholder="Leave blank to remain anonymous">
+          <span>Your Name or Nickname (Optional)</span>
+          <input v-model="alias" type="text" maxlength="40" placeholder="Leave blank to stay anonymous">
         </label>
 
-        <div class="hv-vis-group" role="radiogroup" aria-label="Wish visibility">
+        <div class="hv-vis-group" role="radiogroup" aria-label="Wish privacy">
           <label class="hv-vis-card" :class="{ 'hv-vis-card--active': visibility === 'private' }">
             <input v-model="visibility" type="radio" value="private">
             <div>
-              <strong>Private (Default)</strong>
-              <small>Protected server-side with a one-time access token. Never displayed publicly.</small>
+              <strong>Keep Private</strong>
+              <small>Only you can read this using your secret key. Never shown publicly.</small>
             </div>
           </label>
           <label class="hv-vis-card" :class="{ 'hv-vis-card--active': visibility === 'public' }">
             <input v-model="visibility" type="radio" value="public">
             <div>
-              <strong>Public Star (Moderated)</strong>
-              <small>Reviewed by a moderator before glowing publicly in the Wishing Garden.</small>
+              <strong>Share as a Public Star</strong>
+              <small>Quickly reviewed before lighting up in the Wishing Garden.</small>
             </div>
           </label>
         </div>
@@ -269,12 +269,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         <div v-if="receipt" class="hv-receipt" role="status">
           <p>{{ receipt.message }}</p>
           <div v-if="receipt.private_token" class="hv-secret-box">
-            <div><strong>Wish ID:</strong> <code>{{ receipt.public_id }}</code></div>
-            <div><strong>One-Time Token:</strong> <code>{{ receipt.private_token }}</code></div>
+            <div><strong>Wish Code:</strong> <code>{{ receipt.public_id }}</code></div>
+            <div><strong>Secret Key:</strong> <code>{{ receipt.private_token }}</code></div>
             <button type="button" class="hv-mini-btn" @click="copyPrivateBundle">
               <Check v-if="copied" :size="14" />
               <Copy v-else :size="14" />
-              <span>{{ copied ? 'Copied Credentials' : 'Copy ID & Token' }}</span>
+              <span>{{ copied ? 'Copied' : 'Copy Code & Key' }}</span>
             </button>
           </div>
         </div>
@@ -287,22 +287,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
       <!-- Open Private Wish -->
       <form v-else class="hv-form-panel" @submit.prevent="onLookupPrivate">
         <p class="hv-muted">
-          Private wishes are protected at the server authorization layer. Provide your Wish ID and
-          one-time Private Token to unlock yours.
+          Enter your Wish Code and Secret Key below to read your private wish anytime.
         </p>
-        <input v-model="lookupId" type="text" placeholder="Wish ID (26-character ULID)" aria-label="Wish ID">
-        <input v-model="lookupToken" type="password" placeholder="Private Access Token" aria-label="Private Access Token">
+        <input v-model="lookupId" type="text" placeholder="Your Wish Code" aria-label="Wish Code">
+        <input v-model="lookupToken" type="password" placeholder="Your Secret Key" aria-label="Secret Key">
 
         <p v-if="lookupError" class="hv-err" role="alert">{{ lookupError }}</p>
 
         <article v-if="unlockedWish" class="hv-unlocked-card">
-          <span class="hv-dest-kicker">PRIVATE WISH UNLOCKED</span>
+          <span class="hv-dest-kicker">YOUR PRIVATE WISH</span>
           <p>“{{ unlockedWish.content }}”</p>
           <small>— {{ unlockedWish.display_alias ?? 'Private Reflection' }}</small>
         </article>
 
         <button type="submit" class="hv-primary-btn" :disabled="lookupLoading">
-          {{ lookupLoading ? 'Verifying Token…' : 'Unlock Private Wish' }}
+          {{ lookupLoading ? 'Opening…' : 'Open Private Wish' }}
         </button>
       </form>
     </article>
@@ -318,23 +317,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
-  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding: clamp(1.1rem, 3vw, 2rem);
   overflow-y: auto;
 }
 
 .hv-dest-sheet {
   width: 100%;
   max-width: 780px;
-  max-height: calc(100% - 0.5rem);
+  max-height: min(92%, 680px);
   overflow-y: auto;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-primary);
   border-radius: var(--hv-radius-lg);
-  padding: clamp(1.25rem, 3vw, 2rem);
+  padding: clamp(1.4rem, 3.2vw, 2.2rem);
   box-shadow: var(--hv-shadow-elevated);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 1.35rem;
 }
 
 .hv-dest-head {

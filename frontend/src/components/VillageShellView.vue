@@ -26,6 +26,31 @@ import Fallback2DVillageView from '@/features/fallback2d/Fallback2DVillageView.v
 const worldStore = useWorldStore();
 const abortController = ref<AbortController | null>(null);
 
+const QUALITY_LABELS: Record<QualityPreset, string> = {
+  low: 'Simple',
+  medium: 'Balanced',
+  high: 'Best',
+};
+
+function formatFriendlyManilaTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function formatStatusLabel(status: string): string {
+  if (status === 'available') return 'Open Now';
+  if (status === 'preview') return 'Preview';
+  return 'Coming Soon';
+}
+
 const destinationIcons: Record<DestinationId, typeof MailOpen> = {
   'christmas-village': Trees,
   'letter-house': MailOpen,
@@ -83,7 +108,7 @@ onMounted(() => {
 
         <div class="hv-nav-links">
           <a href="#village-world">3D Village</a>
-          <a href="#readiness">Readiness</a>
+          <a href="#readiness">Comfort &amp; Status</a>
           <a href="#destinations">Destinations</a>
           <a href="#letters">Letter House</a>
         </div>
@@ -158,26 +183,26 @@ onMounted(() => {
       <!-- Full-bleed Rounded Deep Emerald Feature Block (Alternating Rhythm) -->
       <section id="readiness" class="hv-emerald-band" aria-labelledby="readiness-heading">
         <div class="hv-band-header">
-          <span class="hv-band-eyebrow">LIVE SYSTEM FOUNDATION</span>
+          <span class="hv-band-eyebrow">VILLAGE STATUS &amp; COMFORT</span>
           <h2 id="readiness-heading" class="hv-band-title">
-            Engineered for Smooth Exploration &amp; Calm Performance
+            Ready for a Smooth, Cozy Visit
           </h2>
           <p class="hv-band-subtitle">
-            Verified live against the Laravel API, MySQL/MariaDB persistence layer, and your
-            device's WebGL capability profile.
+            Everything in the village is open and synced to Philippine Time. Adjust visuals,
+            sound, and motion anytime to feel right at home.
           </p>
         </div>
 
         <div class="hv-emerald-grid">
-          <!-- Translucent Dark Emerald Glass Card (Server & World Status) -->
+          <!-- Translucent Dark Emerald Glass Card (Live Village Status) -->
           <article class="hv-card-glass">
             <div class="hv-card-head">
-              <span class="hv-card-kicker">BACKEND &amp; RUNTIME</span>
-              <h3 class="hv-card-title hv-card-title--light">World &amp; Server Readiness</h3>
+              <span class="hv-card-kicker">LIVE VILLAGE STATUS</span>
+              <h3 class="hv-card-title hv-card-title--light">Village Clock &amp; Connection</h3>
             </div>
 
             <div v-if="worldStore.loading" class="hv-state-dark" role="status" aria-live="polite">
-              Connecting to HolidayVerse API and verifying world configuration…
+              Connecting to the Christmas Village…
             </div>
 
             <div
@@ -185,10 +210,10 @@ onMounted(() => {
               class="hv-state-dark hv-state-dark--error"
               role="alert"
             >
-              <p>{{ worldStore.errorMessage }}</p>
+              <p>We could not connect to the village right now. Please try again in a moment.</p>
               <button type="button" class="hv-pill-btn hv-pill-btn--light" @click="reloadConfig">
                 <RefreshCw :size="15" aria-hidden="true" />
-                <span>Retry Connection</span>
+                <span>Try Again</span>
               </button>
             </div>
 
@@ -196,65 +221,63 @@ onMounted(() => {
               <li>
                 <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
                 <div>
-                  <span class="hv-check-label">API &amp; Database</span>
+                  <span class="hv-check-label">Village Status</span>
                   <strong class="hv-check-value">
-                    {{ worldStore.health.status.toUpperCase() }} · DB {{ worldStore.health.database }}
+                    {{ worldStore.health.status === 'ok' ? 'Online & Ready' : 'Refreshing…' }}
                   </strong>
                 </div>
               </li>
               <li>
                 <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
                 <div>
-                  <span class="hv-check-label">
-                    Authoritative Time ({{ worldStore.config.timezone }})
-                  </span>
-                  <strong class="hv-check-value hv-mono">
-                    {{ worldStore.health.server_time_manila }}
+                  <span class="hv-check-label">Current Philippine Time</span>
+                  <strong class="hv-check-value">
+                    {{ formatFriendlyManilaTime(worldStore.health.server_time_manila) }}
                   </strong>
                 </div>
               </li>
               <li>
                 <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
                 <div>
-                  <span class="hv-check-label">New Year Countdown Target</span>
-                  <strong class="hv-check-value hv-mono">
-                    {{ worldStore.config.new_year_target_iso }}
+                  <span class="hv-check-label">New Year Celebration</span>
+                  <strong class="hv-check-value">
+                    {{ formatFriendlyManilaTime(worldStore.config.new_year_target_iso) }} (Philippine Time)
                   </strong>
                 </div>
               </li>
               <li>
                 <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
                 <div>
-                  <span class="hv-check-label">Graphics Capability</span>
+                  <span class="hv-check-label">Your Device View</span>
                   <strong class="hv-check-value">
                     {{
                       worldStore.webgl.supported
-                        ? `${worldStore.webgl.version.toUpperCase()} (Recommended: ${worldStore.webgl.recommendedPreset})`
-                        : '2D Accessible Fallback'
+                        ? `3D Village Ready (Suggested: ${QUALITY_LABELS[worldStore.webgl.recommendedPreset]})`
+                        : 'Cozy 2D Village Map Mode'
                     }}
                   </strong>
                 </div>
               </li>
             </ul>
 
-            <div v-else class="hv-state-dark">No world configuration loaded yet.</div>
+            <div v-else class="hv-state-dark">Getting village details ready…</div>
           </article>
 
-          <!-- High-Contrast Solid White Card (Visitor Comfort & Quality — mirrors Pro card contrast) -->
+          <!-- High-Contrast Solid White Card (Visitor Comfort) -->
           <article id="comfort" class="hv-card-white">
             <div class="hv-card-head">
               <div class="hv-card-head-row">
-                <span class="hv-card-kicker hv-card-kicker--green">PERSONAL PREFERENCES</span>
-                <span class="hv-loved-badge">DEVICE-LOCAL</span>
+                <span class="hv-card-kicker hv-card-kicker--green">YOUR COMFORT</span>
+                <span class="hv-loved-badge">SAVED HERE</span>
               </div>
-              <h3 class="hv-card-title">Visitor Comfort &amp; Quality</h3>
+              <h3 class="hv-card-title">Customize Your Visit</h3>
               <p class="hv-card-desc">
-                Tune 3D fidelity, opt-in ambience, and motion comfort before entering the village.
+                Choose the visual quality, winter sounds, and motion feel that work best for you.
               </p>
             </div>
 
             <div class="hv-control-group">
-              <span id="quality-label" class="hv-control-label">Graphics Preset</span>
+              <span id="quality-label" class="hv-control-label">Visual Quality</span>
               <div class="hv-segmented" role="group" aria-labelledby="quality-label">
                 <button
                   v-for="preset in QUALITY_PRESETS"
@@ -265,7 +288,7 @@ onMounted(() => {
                   :aria-pressed="worldStore.qualityPreset === preset"
                   @click="onSelectQuality(preset)"
                 >
-                  {{ preset.charAt(0).toUpperCase() + preset.slice(1) }}
+                  {{ QUALITY_LABELS[preset] }}
                 </button>
               </div>
             </div>
@@ -281,7 +304,7 @@ onMounted(() => {
                 <Volume2 v-if="worldStore.audioEnabled" :size="17" aria-hidden="true" />
                 <VolumeX v-else :size="17" aria-hidden="true" />
                 <span>
-                  {{ worldStore.audioEnabled ? 'Ambient Audio: Enabled' : 'Ambient Audio: Off (Opt-In)' }}
+                  {{ worldStore.audioEnabled ? 'Winter Sounds: On' : 'Winter Sounds: Off' }}
                 </span>
               </button>
 
@@ -294,13 +317,13 @@ onMounted(() => {
               >
                 <ShieldCheck :size="17" aria-hidden="true" />
                 <span>
-                  {{ worldStore.reducedMotion ? 'Reduced Motion: Enabled' : 'Reduced Motion: Off' }}
+                  {{ worldStore.reducedMotion ? 'Gentle Motion: On' : 'Gentle Motion: Off' }}
                 </span>
               </button>
             </div>
 
             <p class="hv-card-footnote">
-              Saved on this device only. No account or personal data is required to explore.
+              Saved only on this device. No account or sign-up needed.
             </p>
           </article>
         </div>
@@ -340,14 +363,14 @@ onMounted(() => {
                 View in Village
               </button>
               <span class="hv-status-pill" :class="`hv-status-pill--${dest.status}`">
-                {{ dest.status.replace('_', ' ') }}
+                {{ formatStatusLabel(dest.status) }}
               </span>
             </div>
           </li>
         </ul>
 
         <p v-else-if="!worldStore.loading" class="hv-empty-note">
-          Destination directory will appear once the Laravel API connection succeeds.
+          Village destinations will appear as soon as the connection is ready.
         </p>
       </section>
 
@@ -376,12 +399,11 @@ onMounted(() => {
         </h2>
         <p class="hv-spotlight-body">
           At the heart of the village sits a quiet wooden desk with wax-sealed envelopes across
-          eight curated categories — from <em>For the Tired</em> and <em>For the Overthinkers</em>
-          to <em>New Beginnings</em>. Approach in 3D, unseal the envelope, and read in crisp,
-          accessible editorial typography.
+          eight heartfelt themes — from <em>For the Tired</em> and <em>For the Overthinkers</em>
+          to <em>New Beginnings</em>. Step inside, break the seal, and read at your own pace.
         </p>
         <div class="hv-spotlight-meta">
-          <span>Centerpiece Now Live · Step inside The Letter House above to open a letter</span>
+          <span>Open Now · Visit The Letter House above to open a letter</span>
         </div>
       </section>
     </main>
@@ -392,7 +414,7 @@ onMounted(() => {
         <span class="hv-asterisk" aria-hidden="true">*</span>
       </div>
       <p class="hv-footer-note">
-        Crafted for the 2026 Christmas &amp; New Year Season · Philippine Time (UTC+8)
+        Made with warmth for the 2026 Christmas &amp; New Year Season · Philippine Time
       </p>
     </footer>
   </div>

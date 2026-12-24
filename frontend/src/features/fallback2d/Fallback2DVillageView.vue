@@ -114,12 +114,11 @@ function toMapY(worldZ: number): number {
       <div>
         <span class="hv-fallback-eyebrow">
           <Compass :size="14" aria-hidden="true" />
-          <span>ACCESSIBLE 2D VILLAGE MAP · ALL 8 DESTINATIONS LIVE</span>
+          <span>2D VILLAGE MAP · ALL 8 PLACES OPEN</span>
         </span>
-        <h3 class="hv-fallback-title">Explore HolidayVerse Without WebGL</h3>
+        <h3 class="hv-fallback-title">Explore the Christmas Village Map</h3>
         <p v-if="!webglSupported" class="hv-fallback-reason">
-          WebGL is unavailable on this browser ({{ reason ?? 'no 3D context' }}). Every village
-          destination and experience remains fully accessible here.
+          Your device is using our cozy 2D map so you can visit every part of the village smoothly.
         </p>
       </div>
 
@@ -182,7 +181,7 @@ function toMapY(worldZ: number): number {
       <aside class="hv-map-detail" aria-live="polite">
         <span class="hv-detail-badge">
           <MapPin :size="14" aria-hidden="true" />
-          <span>{{ activeLandmark.phaseStatus.replace('_', ' ') }}</span>
+          <span>{{ activeLandmark.phaseStatus === 'available' ? 'Open Now' : 'Coming Soon' }}</span>
         </span>
         <h4 class="hv-detail-title">{{ activeLandmark.name }}</h4>
         <p class="hv-detail-desc">{{ activeLandmark.tagline }}</p>
@@ -199,20 +198,18 @@ function toMapY(worldZ: number): number {
 
         <dl class="hv-detail-coords">
           <div>
-            <dt>Village Coordinates</dt>
-            <dd>
-              X {{ activeLandmark.position.x }}m · Z {{ activeLandmark.position.z }}m
-            </dd>
-          </div>
-          <div>
-            <dt>Experience Status</dt>
+            <dt>How to Visit</dt>
             <dd>
               {{
                 activeLandmark.id === 'christmas-village'
-                  ? 'Available — Central village hub linking all 7 outer landmarks'
-                  : 'Available — Full interactive destination live in both 3D and 2D modes'
+                  ? 'Tap any pin on the map to explore its seasonal experience.'
+                  : 'Tap the button above to step inside right away, or switch back to 3D.'
               }}
             </dd>
+          </div>
+          <div>
+            <dt>Availability</dt>
+            <dd>Open to everyone — no account required.</dd>
           </div>
         </dl>
       </aside>
