@@ -93,12 +93,12 @@ export class LetterHouseScene implements WorldScene {
 
   update(_dt: number, elapsed: number): void {
     if (this.reducedMotion) {
-      if (this.candleLight) this.candleLight.intensity = 16;
+      if (this.candleLight) this.candleLight.intensity = 3.6;
       return;
     }
 
     if (this.candleLight) {
-      this.candleLight.intensity = 16 + Math.sin(elapsed * 6.4) * 1.4 + Math.cos(elapsed * 9.1) * 0.7;
+      this.candleLight.intensity = 3.6 + Math.sin(elapsed * 6.4) * 0.32 + Math.cos(elapsed * 9.1) * 0.16;
     }
     if (this.candleFlame) {
       const s = 1 + Math.sin(elapsed * 8.5) * 0.08;
@@ -247,41 +247,42 @@ export class LetterHouseScene implements WorldScene {
 
   private createMaterials() {
     const floorWood = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0x5c3e2a, roughness: 0.84 }),
+      new THREE.MeshStandardMaterial({ color: 0x5c3e2a, roughness: 0.88, envMapIntensity: 0.25 }),
     );
     const creamPlaster = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0xf4eee3, roughness: 0.86 }),
+      new THREE.MeshStandardMaterial({ color: 0xe3dac9, roughness: 0.92, envMapIntensity: 0.22 }),
     );
     const evergreenPanel = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0x044428, roughness: 0.72 }),
+      new THREE.MeshStandardMaterial({ color: 0x053d24, roughness: 0.8, envMapIntensity: 0.25 }),
     );
     const darkTimber = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0x472f1f, roughness: 0.78 }),
+      new THREE.MeshStandardMaterial({ color: 0x452d1d, roughness: 0.84, envMapIntensity: 0.22 }),
     );
     const parchment = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0xfbf6ec, roughness: 0.75 }),
+      new THREE.MeshStandardMaterial({ color: 0xe9ddc7, roughness: 0.92, envMapIntensity: 0.18 }),
     );
     const envelopePaper = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0xf0e4ce, roughness: 0.8 }),
+      new THREE.MeshStandardMaterial({ color: 0xdccbb0, roughness: 0.92, envMapIntensity: 0.18 }),
     );
     const vermilionWax = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xff4310,
-        emissive: 0x551200,
-        emissiveIntensity: 0.35,
-        roughness: 0.22,
-        metalness: 0.1,
+        color: 0xe83b0e,
+        emissive: 0x380a00,
+        emissiveIntensity: 0.2,
+        roughness: 0.28,
+        metalness: 0.08,
+        envMapIntensity: 0.35,
       }),
     );
     const brass = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0xd6a958, roughness: 0.32, metalness: 0.72 }),
+      new THREE.MeshStandardMaterial({ color: 0xc99c4d, roughness: 0.36, metalness: 0.72, envMapIntensity: 0.45 }),
     );
     const flameGlow = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xffe6b3,
-        emissive: 0xff9b38,
-        emissiveIntensity: 2.4,
-        roughness: 0.2,
+        color: 0xffe4ad,
+        emissive: 0xff9a36,
+        emissiveIntensity: 1.35,
+        roughness: 0.25,
       }),
     );
     const windowNight = this.tracker.trackMaterial(
@@ -408,8 +409,8 @@ export class LetterHouseScene implements WorldScene {
       }
     }
 
-    // Soft warm study ambient bounce
-    const ambient = new THREE.PointLight(0xffe1b5, 14, 18, 1.4);
+    // Soft warm study ambient bounce (balanced so parchment & walls stay rich without blooming)
+    const ambient = new THREE.PointLight(0xffd8a6, 3.8, 16, 1.8);
     ambient.position.set(0, 4.3, 0.6);
     this.root.add(ambient);
   }
@@ -461,7 +462,7 @@ export class LetterHouseScene implements WorldScene {
     flame.position.set(0.95, 1.65, -0.22);
     this.candleFlame = flame;
 
-    const deskGlow = new THREE.PointLight(0xffb662, 16, 10, 1.5);
+    const deskGlow = new THREE.PointLight(0xffad54, 3.6, 7.5, 2.0);
     deskGlow.position.set(0.95, 1.95, -0.1);
     this.candleLight = deskGlow;
 

@@ -69,10 +69,10 @@ export class CharacterAvatar {
     );
     const lanternGlassMat = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xfff5d4,
-        emissive: 0xffb84d,
-        emissiveIntensity: 2.35,
-        roughness: 0.15,
+        color: 0xfff2cf,
+        emissive: 0xffb347,
+        emissiveIntensity: 1.45,
+        roughness: 0.18,
       }),
     );
     const skinMat = this.tracker.trackMaterial(
@@ -400,7 +400,7 @@ export class CharacterAvatar {
     );
     lanternBase.position.y = -0.085;
 
-    this.handLanternLight = new THREE.PointLight(0xffbe63, 4.8, 7.5, 1.7);
+    this.handLanternLight = new THREE.PointLight(0xffba5c, 2.6, 6.5, 1.8);
     this.handLanternLight.position.set(0, 0, 0.05);
 
     lanternGroup.add(lanternCap, lanternBulb, lanternBase, this.handLanternLight);
@@ -435,12 +435,12 @@ export class CharacterAvatar {
       this.headGroup.rotation.set(0, 0, 0);
       this.leftEyeGroup.scale.y = 1;
       this.rightEyeGroup.scale.y = 1;
-      this.handLanternLight.intensity = 4.8;
+      this.handLanternLight.intensity = 2.6;
       return;
     }
 
     this.animClock += dt;
-    this.handLanternLight.intensity = 4.8 + Math.sin(this.animClock * 4.2) * 0.45;
+    this.handLanternLight.intensity = 2.6 + Math.sin(this.animClock * 4.2) * 0.25;
 
     // Natural eye blink every ~3.4–4.8 seconds
     const blinkDuration = 0.16;
