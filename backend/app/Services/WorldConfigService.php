@@ -26,7 +26,7 @@ final class WorldConfigService
                 'id' => 'letter-house',
                 'name' => 'The Letter House',
                 'tagline' => 'Letters You Needed — curated warmth for every season of the heart.',
-                'status' => 'coming_soon',
+                'status' => 'available',
                 'enabled' => true,
             ],
             [

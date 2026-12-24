@@ -18,6 +18,7 @@ export interface VillageInteractableHooks {
   readonly restoreCamera: () => Promise<void>;
   readonly openInspectionCard: (card: ActiveInspectionCard, onDismiss: () => void) => void;
   readonly closeInspectionCard: () => void;
+  readonly enterLetterHouse: () => Promise<void>;
 }
 
 const SIGNPOST_SPOTS: ReadonlyArray<{
@@ -71,7 +72,7 @@ function getPhaseNote(id: DestinationId): string {
     case 'christmas-village':
       return 'Central Christmas Village Plaza is live for third-person exploration across desktop and mobile.';
     case 'letter-house':
-      return 'Centerpiece interior, 3D envelope unsealing, 8 curated categories, and accessible 2D reader arrive next in Phase 4.';
+      return 'Step inside The Letter House to unseal a curated letter from Letters You Needed.';
     case 'new-years-observatory':
       return 'Authoritative Philippine-time (Asia/Manila) countdown, fireworks, and resolutions arrive in Phase 5A.';
     case 'cozy-cabin':
@@ -162,6 +163,24 @@ export function createVillageInteractables(
     }
 
     const portalId = `portal-${landmark.id}`;
+    if (landmark.id === 'letter-house') {
+      items.push({
+        id: portalId,
+        type: 'destination-portal',
+        position: landmark.entrancePosition,
+        enterRadius: 3.8,
+        exitRadius: 4.6,
+        priority: 3,
+        promptLabel: landmark.name,
+        actionHint: 'Enter The Letter House',
+        isAvailable: () => true,
+        onActivate: async () => {
+          await hooks.enterLetterHouse();
+        },
+      });
+      continue;
+    }
+
     items.push({
       id: portalId,
       type: 'destination-portal',
@@ -170,10 +189,7 @@ export function createVillageInteractables(
       exitRadius: 4.6,
       priority: 2,
       promptLabel: landmark.name,
-      actionHint:
-        landmark.id === 'letter-house'
-          ? 'Inspect The Letter House'
-          : `Inspect ${landmark.shortLabel}`,
+      actionHint: `Inspect ${landmark.shortLabel}`,
       isAvailable: () => true,
       onActivate: (ctx) =>
         runCardInteraction(
@@ -195,10 +211,7 @@ export function createVillageInteractables(
             kind: 'landmark',
             destinationId: landmark.id,
             title: landmark.name,
-            eyebrow:
-              landmark.id === 'letter-house'
-                ? 'CENTERPIECE DESTINATION · PHASE 4'
-                : 'VILLAGE DESTINATION · UPCOMING INTERIOR',
+            eyebrow: 'VILLAGE DESTINATION · UPCOMING INTERIOR',
             description: landmark.tagline,
             phaseNote: getPhaseNote(landmark.id),
           },

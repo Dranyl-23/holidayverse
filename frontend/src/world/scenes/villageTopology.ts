@@ -46,7 +46,7 @@ export const VILLAGE_LANDMARKS: readonly VillageLandmarkSpec[] = [
     entrancePosition: { x: 0, y: 0, z: -18.5 },
     cameraFocusOffset: { x: 6, y: 6.5, z: 12.5 },
     footprintRadius: 5.2,
-    phaseStatus: 'coming_soon',
+    phaseStatus: 'available',
     accentColor: '#ff4310',
   },
   {

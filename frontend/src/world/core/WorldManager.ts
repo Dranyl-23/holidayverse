@@ -12,6 +12,13 @@ import { InteractionManager } from '@/world/interaction/InteractionManager';
 import { PhysicsManager } from '@/world/physics/PhysicsManager';
 import { PlayerController } from '@/world/player/PlayerController';
 import {
+  LETTER_HOUSE_COLLIDER_PROXIES,
+  LETTER_HOUSE_DESK_POS,
+  LETTER_HOUSE_EXIT_POS,
+  LETTER_HOUSE_SPAWN,
+  LetterHouseScene,
+} from '@/world/scenes/LetterHouseScene';
+import {
   createVillageInteractables,
   type ActiveInspectionCard,
 } from '@/world/scenes/villageInteractables';
@@ -44,6 +51,8 @@ export interface WorldManagerCallbacks {
   onTelemetry?: (telemetry: WorldTelemetry) => void;
   onPromptChanged?: (prompt: ActiveInteractionPrompt | null) => void;
   onInspectionCardChanged?: (card: ActiveInspectionCard | null) => void;
+  onSceneChanged?: (sceneId: DestinationId) => void;
+  onLetterDeskOpened?: (onCloseComplete: () => void) => void;
   onPauseRequested?: () => void;
   onInteractionError?: (message: string) => void;
   onContextLost?: (lost: boolean) => void;
@@ -171,10 +180,14 @@ export class WorldManager {
       this.reducedMotion,
       {
         onProgress: (pct, id) => this.callbacks.onLoadingProgress?.(pct, id),
+        onSceneChanged: (id) => {
+          if (id) this.callbacks.onSceneChanged?.(id);
+        },
       },
     );
 
     this.sceneManager.register('christmas-village', () => new VillagePlazaScene());
+    this.sceneManager.register('letter-house', () => new LetterHouseScene());
 
     this.bindLifecycleEvents();
 
@@ -283,15 +296,90 @@ export class WorldManager {
   }
 
   /**
+   * Transitions seamlessly from Christmas Village plaza into the 3D Letter House interior,
+   * disposing outgoing plaza GPU resources and swapping Rapier colliders cleanly.
+   */
+  async enterLetterHouse(): Promise<void> {
+    if (this.isDisposed) return;
+    this.focusedLandmark = 'letter-house';
+    this.interactionManager.clearAll();
+    this.inputManager.setLocked(true);
+    this.playerController.setLocked(true);
+
+    try {
+      await this.sceneManager.loadScene('letter-house');
+      this.physicsManager.setStaticProxies(LETTER_HOUSE_COLLIDER_PROXIES);
+      this.registerLetterHouseInteractables();
+      this.playerController.teleport(LETTER_HOUSE_SPAWN, Math.PI);
+      this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.24);
+    } finally {
+      this.inputManager.setLocked(this.isPaused);
+      this.playerController.setLocked(this.isPaused);
+      this.emitTelemetrySnapshot(0);
+    }
+  }
+
+  /**
+   * Unloads The Letter House interior (disposing 100% of interior GPU resources)
+   * and returns the traveler smoothly to the porch outside The Letter House in the plaza.
+   */
+  async returnToVillagePlaza(spawnNearLandmark: DestinationId = 'letter-house'): Promise<void> {
+    if (this.isDisposed) return;
+    this.focusedLandmark = spawnNearLandmark;
+    this.interactionManager.clearAll();
+    this.inputManager.setLocked(true);
+    this.playerController.setLocked(true);
+
+    try {
+      await this.sceneManager.loadScene('christmas-village');
+      this.physicsManager.setStaticProxies(VILLAGE_COLLIDER_PROXIES);
+      this.registerVillageInteractables();
+
+      const spec = getLandmarkById(spawnNearLandmark);
+      const spawn =
+        spawnNearLandmark === 'christmas-village'
+          ? DEFAULT_SPAWN
+          : { x: spec.entrancePosition.x, y: 0, z: spec.entrancePosition.z + 1.5 };
+
+      this.playerController.teleport(spawn, 0);
+      this.cameraManager.snapFollowTo(this.playerController.getPosition(), Math.PI, 0.28);
+    } finally {
+      this.inputManager.setLocked(this.isPaused);
+      this.playerController.setLocked(this.isPaused);
+      this.emitTelemetrySnapshot(0);
+    }
+  }
+
+  async playLetterEnvelopeOpen(): Promise<void> {
+    const active = this.sceneManager.getActiveScene();
+    if (active instanceof LetterHouseScene) {
+      await active.playEnvelopeOpenAnimation(this.reducedMotion);
+    }
+  }
+
+  resetLetterEnvelope(): void {
+    const active = this.sceneManager.getActiveScene();
+    if (active instanceof LetterHouseScene) {
+      active.resetEnvelope();
+    }
+  }
+
+  /**
    * Moves the winter traveler cleanly to a landmark entrance facing the landmark
    * so visitors can walk manually OR quick-travel across the village.
    */
-  travelToLandmark(id: DestinationId): void {
+  async travelToLandmark(id: DestinationId): Promise<void> {
     if (this.isDisposed) return;
     this.focusedLandmark = id;
 
     if (this.interactionManager.isInteractionActive()) {
       this.dismissActiveInteraction();
+    }
+
+    // If currently inside Letter House and visitor selects another village destination,
+    // cleanly unload the interior first before placing them in the plaza.
+    if (this.sceneManager.getActiveSceneId() !== 'christmas-village') {
+      await this.returnToVillagePlaza(id);
     }
 
     const spec = getLandmarkById(id);
@@ -322,8 +410,13 @@ export class WorldManager {
     const activeId = this.sceneManager.getActiveSceneId() ?? 'christmas-village';
     this.interactionManager.clearAll();
     await this.sceneManager.loadScene(activeId);
-    this.physicsManager.setStaticProxies(VILLAGE_COLLIDER_PROXIES);
-    this.registerVillageInteractables();
+    if (activeId === 'letter-house') {
+      this.physicsManager.setStaticProxies(LETTER_HOUSE_COLLIDER_PROXIES);
+      this.registerLetterHouseInteractables();
+    } else {
+      this.physicsManager.setStaticProxies(VILLAGE_COLLIDER_PROXIES);
+      this.registerVillageInteractables();
+    }
     this.renderer.render(this.threeScene, this.camera);
     const snapshot = this.getMemorySnapshot();
     this.emitTelemetrySnapshot(0);
@@ -378,8 +471,75 @@ export class WorldManager {
         this.activeDismissHandler = null;
         this.callbacks.onInspectionCardChanged?.(null);
       },
+      enterLetterHouse: () => this.enterLetterHouse(),
     });
     this.interactionManager.registerMany(items);
+  }
+
+  private registerLetterHouseInteractables(): void {
+    this.interactionManager.registerMany([
+      {
+        id: 'letter-desk',
+        type: 'letter-table',
+        position: { x: LETTER_HOUSE_DESK_POS.x, y: 0, z: LETTER_HOUSE_DESK_POS.z + 1.1 },
+        enterRadius: 3.1,
+        exitRadius: 3.9,
+        priority: 3,
+        promptLabel: 'Candlelit Letter Desk',
+        actionHint: 'Open a Letter You Needed',
+        isAvailable: () => true,
+        onActivate: (ctx) =>
+          new Promise<void>((resolve) => {
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              this.activeDismissHandler = null;
+              this.resetLetterEnvelope();
+              void this.cameraManager
+                .restoreFollow(this.playerController.getPosition(), 0.6)
+                .finally(resolve);
+            };
+
+            ctx.signal.addEventListener('abort', finish, { once: true });
+
+            void this.cameraManager
+              .transitionTo(
+                {
+                  position: { x: 0.25, y: 2.35, z: -0.65 },
+                  lookAt: { x: 0, y: 1.18, z: -2.28 },
+                },
+                0.85,
+              )
+              .then(() => {
+                if (ctx.signal.aborted || settled) {
+                  finish();
+                  return;
+                }
+                this.activeDismissHandler = finish;
+                this.callbacks.onLetterDeskOpened?.(finish);
+              })
+              .catch(() => finish());
+          }),
+        onCleanup: () => {
+          this.resetLetterEnvelope();
+        },
+      },
+      {
+        id: 'letter-house-exit',
+        type: 'destination-portal',
+        position: LETTER_HOUSE_EXIT_POS,
+        enterRadius: 2.6,
+        exitRadius: 3.3,
+        priority: 2,
+        promptLabel: 'Front Door',
+        actionHint: 'Return to Christmas Village',
+        isAvailable: () => true,
+        onActivate: async () => {
+          await this.returnToVillagePlaza('letter-house');
+        },
+      },
+    ]);
   }
 
   private bindLifecycleEvents(): void {

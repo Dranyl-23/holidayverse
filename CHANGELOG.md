@@ -2,6 +2,19 @@
 
 All notable changes to **HolidayVerse 2026** are documented in this file.
 
+## [Unreleased] — Phase 4: Letters You Needed (Centerpiece) (2026-12-24)
+
+### Added
+- Backend schema & curated editorial content: `letter_categories` and `letters` migrations (ULID `public_id`, editorial review & publish columns, composite eligibility index), `LetterStatus` enum, `LetterCategory` & `Letter` models, and `LettersSeeder` (all 8 required categories, 24 reviewed published letters).
+- Server-authoritative selection & share API: `LetterSelectionService`, `RandomLetterRequest`, `PublishedLetterResource`, `LetterController` (`GET /api/v1/letters/categories`, `GET /api/v1/letters/random`, `GET /api/v1/letters/{publicId}`), and `LettersApiTest` feature suite.
+- Frontend Letters engine: deterministic 8-state FSM (`letterStateMachine.ts`), Zod-validated `lettersService.ts`, and device-local favorites/history storage (`localSavedLetters.ts`).
+- 3D Letter House interior (`LetterHouseScene.ts`): warm candlelit study, wooden letter desk, bookshelves, interior Rapier colliders, animated GSAP wax-seal & envelope unseal sequence, and seamless plaza ↔ Letter House scene transitions with deterministic GPU disposal.
+- Accessible 2D reading overlay (`LetterReaderOverlay.vue`) with category picker, progressive paragraph reveal, instant full-letter button, Reduced Motion compliance, Save Locally, Copy, Share Link, Read Another, and Close (`Esc`), plus live public share route (`LetterShareView.vue`) and 2D fallback integration.
+- Phase 4 unit tests (`letterStateMachine.spec.ts`, `localSavedLetters.spec.ts`, `letterHouseScene.spec.ts`) and specifications (`LETTERS_ENGINE_SPEC.md`, `DATABASE_DESIGN.md`, `API_SPECIFICATION.md`).
+
+### Changed
+- Updated `letter-house` destination status to `available` in `WorldConfigService` and `villageTopology.ts`.
+
 ## [Unreleased] — Phase 3: Player Controller and Interaction Engine (2026-12-24)
 
 ### Added

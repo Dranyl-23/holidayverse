@@ -102,7 +102,7 @@ onMounted(() => {
         <div class="hv-hero-copy">
           <span class="hv-eyebrow">
             <Sparkles :size="14" aria-hidden="true" />
-            <span>Phase 3 Explorable 3D Village · Desktop &amp; Mobile</span>
+            <span>Phase 4 Live · Christmas Village &amp; Letters You Needed</span>
           </span>
 
           <h1 id="hero-heading" class="hv-hero-title">
@@ -435,7 +435,7 @@ onMounted(() => {
           accessible editorial typography.
         </p>
         <div class="hv-spotlight-meta">
-          <span>Centerpiece Milestone · Scheduled for Phase 4</span>
+          <span>Centerpiece Now Live · Step inside The Letter House above to open a letter</span>
         </div>
       </section>
     </main>

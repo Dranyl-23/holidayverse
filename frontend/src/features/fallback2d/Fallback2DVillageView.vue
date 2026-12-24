@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Compass, MapPin, Sparkles } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import { Compass, MailOpen, MapPin, Sparkles } from '@lucide/vue';
 import type { DestinationId } from '@/contracts';
+import LetterReaderOverlay from '@/features/letters/LetterReaderOverlay.vue';
 import { VILLAGE_LANDMARKS, getLandmarkById } from '@/world/scenes/villageTopology';
 
 const props = defineProps<{
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 }>();
 
 const activeLandmark = computed(() => getLandmarkById(props.selectedLandmark));
+const isLetterOverlayOpen = ref(false);
 
 // Maps 3D village coordinates [-36, 36] cleanly into 600x420 SVG viewport
 function toMapX(worldX: number): number {
@@ -101,6 +103,16 @@ function toMapY(worldZ: number): number {
         <h4 class="hv-detail-title">{{ activeLandmark.name }}</h4>
         <p class="hv-detail-desc">{{ activeLandmark.tagline }}</p>
 
+        <button
+          v-if="activeLandmark.id === 'letter-house'"
+          type="button"
+          class="hv-open-letters-btn"
+          @click="isLetterOverlayOpen = true"
+        >
+          <MailOpen :size="16" aria-hidden="true" />
+          <span>Open Letters You Needed</span>
+        </button>
+
         <dl class="hv-detail-coords">
           <div>
             <dt>Village Coordinates</dt>
@@ -112,20 +124,29 @@ function toMapY(worldZ: number): number {
             <dt>Experience Status</dt>
             <dd>
               {{
-                activeLandmark.id === 'christmas-village'
-                  ? 'Phase 2 Scenic Plaza Live (Third-person walking in Phase 3)'
-                  : 'Landmark exterior built in Phase 2; full destination in Phases 4–5'
+                activeLandmark.id === 'letter-house'
+                  ? 'Available — Open curated letters directly in accessible 2D mode'
+                  : activeLandmark.id === 'christmas-village'
+                    ? 'Available — Central explorable village plaza'
+                    : 'Landmark exterior live; full destination arrives in Phase 5'
               }}
             </dd>
           </div>
         </dl>
       </aside>
     </div>
+
+    <LetterReaderOverlay
+      :open="isLetterOverlayOpen"
+      @close="isLetterOverlayOpen = false"
+    />
   </div>
 </template>
 
 <style scoped>
 .hv-fallback-stage {
+  position: relative;
+  min-height: 520px;
   background: var(--hv-bg-white);
   border: 1px solid var(--hv-border-light);
   border-radius: var(--hv-radius-xl);
@@ -266,6 +287,21 @@ function toMapY(worldZ: number): number {
 .hv-detail-desc {
   font-size: var(--hv-text-sm);
   color: var(--hv-ink-body);
+}
+
+.hv-open-letters-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.6rem 1.2rem;
+  border-radius: var(--hv-radius-pill);
+  border: none;
+  background: var(--hv-accent-vermilion);
+  color: var(--hv-ink-on-brand);
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
 }
 
 .hv-detail-coords {

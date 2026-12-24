@@ -1,0 +1,67 @@
+import { z } from 'zod';
+import {
+  LetterCategorySchema,
+  PublishedLetterSchema,
+  type LetterCategory,
+  type LetterCategorySlug,
+  type PublishedLetter,
+} from '@/contracts';
+import type { LetterSelectionNotice } from '@/features/letters/letterStateMachine';
+import { apiRequest } from './apiClient';
+
+export interface RandomLetterResponse {
+  readonly letter: PublishedLetter | null;
+  readonly notice: LetterSelectionNotice;
+}
+
+export async function fetchLetterCategories(signal?: AbortSignal): Promise<LetterCategory[]> {
+  const result = await apiRequest('/letters/categories', z.array(LetterCategorySchema), { signal });
+  return result.data;
+}
+
+export async function fetchRandomLetter(
+  options: {
+    category?: LetterCategorySlug | null;
+    exclude?: readonly string[];
+    signal?: AbortSignal;
+  } = {},
+): Promise<RandomLetterResponse> {
+  const params = new URLSearchParams();
+  if (options.category) {
+    params.set('category', options.category);
+  }
+  if (options.exclude && options.exclude.length > 0) {
+    params.set('exclude', options.exclude.slice(0, 50).join(','));
+  }
+
+  const query = params.toString();
+  const path = query ? `/letters/random?${query}` : '/letters/random';
+
+  const result = await apiRequest(path, PublishedLetterSchema.nullable(), {
+    signal: options.signal,
+  });
+
+  let notice: LetterSelectionNotice = null;
+  const meta = result.meta;
+  if (meta?.fallback === 'any_category') {
+    notice = 'any_category';
+  } else if (meta?.selection_note === 'cycle_reset') {
+    notice = 'cycle_reset';
+  } else if (meta?.selection_note === 'empty_catalog' || result.data === null) {
+    notice = 'empty_catalog';
+  }
+
+  return {
+    letter: result.data,
+    notice,
+  };
+}
+
+export async function fetchSharedLetter(
+  publicId: string,
+  signal?: AbortSignal,
+): Promise<PublishedLetter> {
+  const safeId = encodeURIComponent(publicId.trim());
+  const result = await apiRequest(`/letters/${safeId}`, PublishedLetterSchema, { signal });
+  return result.data;
+}

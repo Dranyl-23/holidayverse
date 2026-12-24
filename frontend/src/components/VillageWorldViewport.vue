@@ -2,8 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   Activity,
+  ArrowLeft,
   Gamepad2,
   HelpCircle,
+  MailOpen,
   Map,
   Maximize2,
   Minimize2,
@@ -26,6 +28,7 @@ import { VILLAGE_LANDMARKS, getLandmarkById } from '@/world/scenes/villageTopolo
 import DestinationInspectModal from './DestinationInspectModal.vue';
 import InteractionPromptHud from './InteractionPromptHud.vue';
 import MobileControlsOverlay from './MobileControlsOverlay.vue';
+import LetterReaderOverlay from '@/features/letters/LetterReaderOverlay.vue';
 
 const props = defineProps<{
   focusedLandmark: DestinationId;
@@ -55,8 +58,13 @@ const showTouchControls = ref(false);
 const telemetry = ref<WorldTelemetry | null>(null);
 const activePrompt = ref<ActiveInteractionPrompt | null>(null);
 const activeInspectionCard = ref<ActiveInspectionCard | null>(null);
+const activeSceneId = ref<DestinationId>('christmas-village');
+const isLetterReaderOpen = ref(false);
+let closeLetterDeskCallback: (() => void) | null = null;
 
-const activeLandmark = computed(() => getLandmarkById(props.focusedLandmark));
+const activeLandmark = computed(() =>
+  getLandmarkById(activeSceneId.value === 'letter-house' ? 'letter-house' : props.focusedLandmark),
+);
 
 function detectDefaultTouchMode(): boolean {
   if (typeof window === 'undefined') return false;
@@ -103,6 +111,17 @@ async function mountWorld(): Promise<void> {
         },
         onInspectionCardChanged: (card) => {
           activeInspectionCard.value = card;
+        },
+        onSceneChanged: (sceneId) => {
+          activeSceneId.value = sceneId;
+          if (sceneId !== 'letter-house' && isLetterReaderOpen.value) {
+            isLetterReaderOpen.value = false;
+            closeLetterDeskCallback = null;
+          }
+        },
+        onLetterDeskOpened: (onCloseComplete) => {
+          closeLetterDeskCallback = onCloseComplete;
+          isLetterReaderOpen.value = true;
         },
         onPauseRequested: () => {
           if (isExpanded.value && !isPauseMenuOpen.value) {
@@ -184,6 +203,41 @@ function onCloseInspectionCard(): void {
   worldManager?.dismissActiveInteraction();
 }
 
+function onCloseLetterReader(): void {
+  isLetterReaderOpen.value = false;
+  if (closeLetterDeskCallback) {
+    const finish = closeLetterDeskCallback;
+    closeLetterDeskCallback = null;
+    finish();
+  } else {
+    worldManager?.dismissActiveInteraction();
+  }
+}
+
+async function onPlayEnvelopeAnimation(): Promise<void> {
+  await worldManager?.playLetterEnvelopeOpen();
+}
+
+function onResetEnvelope(): void {
+  worldManager?.resetLetterEnvelope();
+}
+
+async function onEnterLetterHouseDirect(): Promise<void> {
+  resumeFromPause();
+  await worldManager?.enterLetterHouse();
+}
+
+async function onReturnToPlaza(): Promise<void> {
+  isLetterReaderOpen.value = false;
+  closeLetterDeskCallback = null;
+  resumeFromPause();
+  await worldManager?.returnToVillagePlaza('letter-house');
+}
+
+function onOpenLetterDeskQuick(): void {
+  isLetterReaderOpen.value = true;
+}
+
 async function onReloadSceneCheck(): Promise<void> {
   await worldManager?.reloadActiveScene();
 }
@@ -246,11 +300,47 @@ onBeforeUnmount(() => {
           <span class="hv-hud-dot" aria-hidden="true" />
           <div class="hv-hud-title-copy">
             <strong>{{ activeLandmark.name }}</strong>
-            <span>WASD / Arrows Walk · Drag Look · E Interact · Esc Pause</span>
+            <span>
+              {{
+                activeSceneId === 'letter-house'
+                  ? 'Inside The Letter House · Approach desk & press E to open a letter'
+                  : 'WASD / Arrows Walk · Drag Look · E Interact · Esc Pause'
+              }}
+            </span>
           </div>
         </div>
 
         <div class="hv-hud-actions">
+          <button
+            v-if="activeSceneId === 'letter-house'"
+            type="button"
+            class="hv-hud-btn hv-hud-btn--accent"
+            @click="onOpenLetterDeskQuick"
+          >
+            <MailOpen :size="16" aria-hidden="true" />
+            <span>Open a Letter</span>
+          </button>
+
+          <button
+            v-if="activeSceneId === 'letter-house'"
+            type="button"
+            class="hv-hud-btn"
+            @click="onReturnToPlaza"
+          >
+            <ArrowLeft :size="16" aria-hidden="true" />
+            <span>Exit to Plaza</span>
+          </button>
+
+          <button
+            v-else
+            type="button"
+            class="hv-hud-btn hv-hud-btn--accent"
+            @click="onEnterLetterHouseDirect"
+          >
+            <MailOpen :size="16" aria-hidden="true" />
+            <span>Letter House</span>
+          </button>
+
           <div class="hv-hud-quality" role="group" aria-label="3D Graphics Quality">
             <button
               v-for="preset in QUALITY_PRESETS"
@@ -359,7 +449,7 @@ onBeforeUnmount(() => {
 
     <!-- Contextual Proximity Interaction Prompt -->
     <InteractionPromptHud
-      v-if="!isLoading && !isPauseMenuOpen && !activeInspectionCard"
+      v-if="!isLoading && !isPauseMenuOpen && !activeInspectionCard && !isLetterReaderOpen"
       :prompt="activePrompt"
       :elevated-for-touch="showTouchControls"
       @activate="onTriggerInteract"
@@ -367,7 +457,7 @@ onBeforeUnmount(() => {
 
     <!-- Mobile Dual-Thumb Virtual Joystick & Touch Camera Controls -->
     <MobileControlsOverlay
-      v-if="showTouchControls && !isLoading && !isPauseMenuOpen && !activeInspectionCard"
+      v-if="showTouchControls && !isLoading && !isPauseMenuOpen && !activeInspectionCard && !isLetterReaderOpen"
       :has-active-prompt="Boolean(activePrompt)"
       :prompt-action-hint="activePrompt?.actionHint"
       @joystick-move="onJoystickMove"
@@ -377,7 +467,11 @@ onBeforeUnmount(() => {
     />
 
     <!-- Bottom Quick-Travel Landmark Bar -->
-    <nav class="hv-hud-bottom" aria-label="Village landmark quick travel">
+    <nav
+      v-if="activeSceneId === 'christmas-village'"
+      class="hv-hud-bottom"
+      aria-label="Village landmark quick travel"
+    >
       <button
         v-for="item in VILLAGE_LANDMARKS"
         :key="item.id"
@@ -390,6 +484,14 @@ onBeforeUnmount(() => {
         {{ item.shortLabel }}
       </button>
     </nav>
+
+    <!-- Letters You Needed Accessible 2D Reading Overlay -->
+    <LetterReaderOverlay
+      :open="isLetterReaderOpen"
+      :play-envelope-animation="onPlayEnvelopeAnimation"
+      :reset-envelope="onResetEnvelope"
+      @close="onCloseLetterReader"
+    />
 
     <!-- Destination / Signpost Inspection Dialog -->
     <DestinationInspectModal :card="activeInspectionCard" @close="onCloseInspectionCard" />
@@ -635,6 +737,12 @@ onBeforeUnmount(() => {
 
 .hv-hud-btn:hover {
   border-color: rgba(255, 255, 255, 0.36);
+}
+
+.hv-hud-btn--accent {
+  background: var(--hv-accent-vermilion);
+  border-color: var(--hv-accent-vermilion);
+  color: var(--hv-ink-on-brand);
 }
 
 /* Telemetry & Error Toast */

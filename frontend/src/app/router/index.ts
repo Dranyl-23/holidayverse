@@ -9,10 +9,10 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'HolidayVerse 2026 — Christmas Village' },
   },
   {
-    // Public share route reserved for Phase 4 (Letters You Needed)
+    // Public share route for Letters You Needed (exposes only published public letter)
     path: '/letters/:publicId',
     name: 'letter-share',
-    component: () => import('@/features/letters/LetterSharePlaceholderView.vue'),
+    component: () => import('@/features/letters/LetterShareView.vue'),
     meta: { title: 'A Letter For You — HolidayVerse 2026' },
   },
   {
