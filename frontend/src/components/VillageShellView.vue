@@ -1,11 +1,50 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { Compass, RefreshCw, ShieldCheck, Sparkles, Volume2, VolumeX } from '@lucide/vue';
-import { QUALITY_PRESETS, type QualityPreset } from '@/contracts';
+import {
+  ArrowRight,
+  Check,
+  Compass,
+  Flame,
+  Gift,
+  HeartHandshake,
+  MailOpen,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Telescope,
+  Trees,
+  Volume2,
+  VolumeX,
+  BookHeart,
+} from '@lucide/vue';
+import { QUALITY_PRESETS, type DestinationId, type QualityPreset } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
 
 const worldStore = useWorldStore();
 const abortController = ref<AbortController | null>(null);
+
+const destinationIcons: Record<DestinationId, typeof MailOpen> = {
+  'christmas-village': Trees,
+  'letter-house': MailOpen,
+  'gift-workshop': Gift,
+  'wishing-garden': Star,
+  'kindness-square': HeartHandshake,
+  'cozy-cabin': Flame,
+  'memory-lane': BookHeart,
+  'new-years-observatory': Telescope,
+};
+
+const marqueeDestinations = [
+  'CHRISTMAS VILLAGE',
+  'THE LETTER HOUSE',
+  'WISHING GARDEN',
+  'KINDNESS SQUARE',
+  'COZY CABIN',
+  'MYSTERY GIFTS',
+  'MEMORY LANE',
+  'NEW YEAR OBSERVATORY',
+];
 
 async function reloadConfig(): Promise<void> {
   abortController.value?.abort();
@@ -25,420 +64,1165 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="hv-shell">
-    <header class="hv-hero">
-      <div class="hv-badge">
-        <Sparkles :size="16" aria-hidden="true" />
-        <span>HolidayVerse 2026 · Phase 1 Foundation Shell</span>
-      </div>
-      <h1 class="hv-title">Welcome to the Christmas Village</h1>
-      <p class="hv-subtitle">
-        A warm, public 3D digital world for heartfelt letters, shared kindness, quiet winter
-        reflections, and counting down to 2027 in Philippine Time.
-      </p>
+  <div class="hv-page">
+    <!-- Single-row uncluttered navigation on warm cream -->
+    <header class="hv-nav-wrap">
+      <nav class="hv-nav" aria-label="Primary navigation">
+        <a href="#top" class="hv-wordmark">
+          <span class="hv-wordmark-serif">HolidayVerse</span>
+          <span class="hv-asterisk" aria-hidden="true">*</span>
+        </a>
+
+        <div class="hv-nav-links">
+          <a href="#readiness">Readiness</a>
+          <a href="#destinations">Destinations</a>
+          <a href="#letters">Letter House</a>
+          <a href="#comfort">Settings</a>
+        </div>
+
+        <div class="hv-nav-actions">
+          <span class="hv-nav-tag">2026 EDITION</span>
+          <a href="#destinations" class="hv-pill-btn hv-pill-btn--primary">
+            <span>Explore Village</span>
+          </a>
+        </div>
+      </nav>
     </header>
 
-    <section
-      v-if="worldStore.isFallback2DMode"
-      class="hv-banner hv-banner--notice"
-      role="status"
-      aria-live="polite"
-    >
-      <strong>2D Accessible Mode Ready:</strong>
-      <span>
-        WebGL is currently unavailable on this browser ({{ worldStore.webgl.reason ?? 'no context' }}).
-        HolidayVerse will automatically use the accessible 2D village experience.
-      </span>
-    </section>
+    <main id="top" class="hv-main">
+      <!-- Split 2-column Editorial Hero -->
+      <section class="hv-hero" aria-labelledby="hero-heading">
+        <div class="hv-hero-copy">
+          <span class="hv-eyebrow">
+            <Sparkles :size="14" aria-hidden="true" />
+            <span>Phase 1 Foundation · Public 3D World</span>
+          </span>
 
-    <section class="hv-grid" aria-label="Environment & Preferences">
-      <article class="hv-panel">
-        <h2 class="hv-panel-title">
-          <Compass :size="18" aria-hidden="true" />
-          <span>World &amp; Server Readiness</span>
-        </h2>
+          <h1 id="hero-heading" class="hv-hero-title">
+            Warmth Crafted.<br>
+            Moments Kept.
+          </h1>
 
-        <div v-if="worldStore.loading" class="hv-state" role="status" aria-live="polite">
-          Connecting to HolidayVerse API and verifying world configuration…
+          <p class="hv-hero-lead">
+            Step into an explorable 3D Christmas and New Year village built around
+            <em>Letters You Needed</em>, shared kindness, glowing wishes, and the Philippine-time
+            countdown to 2027 — no registration required.
+          </p>
+
+          <div class="hv-hero-ctas">
+            <a href="#readiness" class="hv-pill-btn hv-pill-btn--primary">
+              <span>Inspect World Readiness</span>
+              <ArrowRight :size="16" aria-hidden="true" />
+            </a>
+            <a href="#destinations" class="hv-pill-btn hv-pill-btn--outline">
+              <span>See All 8 Destinations</span>
+            </a>
+          </div>
         </div>
 
-        <div v-else-if="worldStore.errorMessage" class="hv-state hv-state--error" role="alert">
-          <p>{{ worldStore.errorMessage }}</p>
-          <button type="button" class="hv-button hv-button--secondary" @click="reloadConfig">
-            <RefreshCw :size="16" aria-hidden="true" />
-            <span>Retry Connection</span>
-          </button>
+        <!-- Tactile Vermilion & Frosted Glass Sculptural Emblem (3D Canvas enters here in Phase 2) -->
+        <div class="hv-hero-visual" aria-hidden="true">
+          <div class="hv-emblem-stage">
+            <div class="hv-glass-ribbon hv-glass-ribbon--back" />
+            <svg class="hv-star-emblem" viewBox="0 0 240 240" fill="none">
+              <defs>
+                <linearGradient id="vermilionGloss" x1="20%" y1="10%" x2="85%" y2="90%">
+                  <stop offset="0%" stop-color="#ff7448" />
+                  <stop offset="48%" stop-color="#ff4310" />
+                  <stop offset="100%" stop-color="#c92900" />
+                </linearGradient>
+                <linearGradient id="glassHighlight" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.65" />
+                  <stop offset="55%" stop-color="#ffffff" stop-opacity="0.08" />
+                  <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <!-- Sculptural split holiday asterisk / north-star mark -->
+              <g>
+                <rect
+                  x="98"
+                  y="18"
+                  width="44"
+                  height="204"
+                  rx="22"
+                  fill="url(#vermilionGloss)"
+                />
+                <rect
+                  x="98"
+                  y="18"
+                  width="44"
+                  height="204"
+                  rx="22"
+                  fill="url(#vermilionGloss)"
+                  transform="rotate(60 120 120)"
+                />
+                <rect
+                  x="98"
+                  y="18"
+                  width="44"
+                  height="204"
+                  rx="22"
+                  fill="url(#vermilionGloss)"
+                  transform="rotate(120 120 120)"
+                />
+                <circle cx="120" cy="120" r="24" fill="#f8f5f1" />
+                <rect
+                  x="104"
+                  y="24"
+                  width="14"
+                  height="86"
+                  rx="7"
+                  fill="url(#glassHighlight)"
+                />
+              </g>
+            </svg>
+            <div class="hv-glass-card-float">
+              <span class="hv-float-dot" />
+              <span>Phase 2 Three.js + Rapier 3D Village Ready</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Accessible 2D fallback notice when WebGL is unavailable -->
+      <section
+        v-if="worldStore.isFallback2DMode"
+        class="hv-fallback-banner"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="hv-icon-chip hv-icon-chip--sm">
+          <Compass :size="16" aria-hidden="true" />
+        </span>
+        <div>
+          <strong>2D Accessible Mode Ready:</strong>
+          WebGL is currently unavailable ({{ worldStore.webgl.reason ?? 'no context' }}).
+          HolidayVerse will automatically provide the accessible 2D village experience.
+        </div>
+      </section>
+
+      <!-- Full-bleed Rounded Deep Emerald Feature Block (Alternating Rhythm) -->
+      <section id="readiness" class="hv-emerald-band" aria-labelledby="readiness-heading">
+        <div class="hv-band-header">
+          <span class="hv-band-eyebrow">LIVE SYSTEM FOUNDATION</span>
+          <h2 id="readiness-heading" class="hv-band-title">
+            Engineered for Smooth Exploration &amp; Calm Performance
+          </h2>
+          <p class="hv-band-subtitle">
+            Verified live against the Laravel API, MySQL/MariaDB persistence layer, and your
+            device's WebGL capability profile.
+          </p>
         </div>
 
-        <dl v-else-if="worldStore.config && worldStore.health" class="hv-specs">
-          <div class="hv-spec-row">
-            <dt>API &amp; Database</dt>
-            <dd class="hv-status-ok">
-              {{ worldStore.health.status.toUpperCase() }} · DB {{ worldStore.health.database }}
-            </dd>
-          </div>
-          <div class="hv-spec-row">
-            <dt>Authoritative Time ({{ worldStore.config.timezone }})</dt>
-            <dd class="hv-mono">{{ worldStore.health.server_time_manila }}</dd>
-          </div>
-          <div class="hv-spec-row">
-            <dt>New Year Countdown Target</dt>
-            <dd class="hv-mono">{{ worldStore.config.new_year_target_iso }}</dd>
-          </div>
-          <div class="hv-spec-row">
-            <dt>3D Graphics Capability</dt>
-            <dd>
-              {{
-                worldStore.webgl.supported
-                  ? `${worldStore.webgl.version.toUpperCase()} (Recommended: ${worldStore.webgl.recommendedPreset})`
-                  : '2D Fallback Active'
-              }}
-            </dd>
-          </div>
-        </dl>
+        <div class="hv-emerald-grid">
+          <!-- Translucent Dark Emerald Glass Card (Server & World Status) -->
+          <article class="hv-card-glass">
+            <div class="hv-card-head">
+              <span class="hv-card-kicker">BACKEND &amp; RUNTIME</span>
+              <h3 class="hv-card-title hv-card-title--light">World &amp; Server Readiness</h3>
+            </div>
 
-        <div v-else class="hv-state">No world configuration loaded yet.</div>
-      </article>
+            <div v-if="worldStore.loading" class="hv-state-dark" role="status" aria-live="polite">
+              Connecting to HolidayVerse API and verifying world configuration…
+            </div>
 
-      <article class="hv-panel">
-        <h2 class="hv-panel-title">
-          <ShieldCheck :size="18" aria-hidden="true" />
-          <span>Visitor Comfort &amp; Quality</span>
-        </h2>
-
-        <div class="hv-control-group">
-          <span id="quality-label" class="hv-label">Graphics Preset</span>
-          <div class="hv-segmented" role="group" aria-labelledby="quality-label">
-            <button
-              v-for="preset in QUALITY_PRESETS"
-              :key="preset"
-              type="button"
-              class="hv-seg-btn"
-              :class="{ 'hv-seg-btn--active': worldStore.qualityPreset === preset }"
-              :aria-pressed="worldStore.qualityPreset === preset"
-              @click="onSelectQuality(preset)"
+            <div
+              v-else-if="worldStore.errorMessage"
+              class="hv-state-dark hv-state-dark--error"
+              role="alert"
             >
-              {{ preset.charAt(0).toUpperCase() + preset.slice(1) }}
-            </button>
-          </div>
+              <p>{{ worldStore.errorMessage }}</p>
+              <button type="button" class="hv-pill-btn hv-pill-btn--light" @click="reloadConfig">
+                <RefreshCw :size="15" aria-hidden="true" />
+                <span>Retry Connection</span>
+              </button>
+            </div>
+
+            <ul v-else-if="worldStore.config && worldStore.health" class="hv-check-list">
+              <li>
+                <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
+                <div>
+                  <span class="hv-check-label">API &amp; Database</span>
+                  <strong class="hv-check-value">
+                    {{ worldStore.health.status.toUpperCase() }} · DB {{ worldStore.health.database }}
+                  </strong>
+                </div>
+              </li>
+              <li>
+                <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
+                <div>
+                  <span class="hv-check-label">
+                    Authoritative Time ({{ worldStore.config.timezone }})
+                  </span>
+                  <strong class="hv-check-value hv-mono">
+                    {{ worldStore.health.server_time_manila }}
+                  </strong>
+                </div>
+              </li>
+              <li>
+                <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
+                <div>
+                  <span class="hv-check-label">New Year Countdown Target</span>
+                  <strong class="hv-check-value hv-mono">
+                    {{ worldStore.config.new_year_target_iso }}
+                  </strong>
+                </div>
+              </li>
+              <li>
+                <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
+                <div>
+                  <span class="hv-check-label">Graphics Capability</span>
+                  <strong class="hv-check-value">
+                    {{
+                      worldStore.webgl.supported
+                        ? `${worldStore.webgl.version.toUpperCase()} (Recommended: ${worldStore.webgl.recommendedPreset})`
+                        : '2D Accessible Fallback'
+                    }}
+                  </strong>
+                </div>
+              </li>
+            </ul>
+
+            <div v-else class="hv-state-dark">No world configuration loaded yet.</div>
+          </article>
+
+          <!-- High-Contrast Solid White Card (Visitor Comfort & Quality — mirrors Pro card contrast) -->
+          <article id="comfort" class="hv-card-white">
+            <div class="hv-card-head">
+              <div class="hv-card-head-row">
+                <span class="hv-card-kicker hv-card-kicker--green">PERSONAL PREFERENCES</span>
+                <span class="hv-loved-badge">DEVICE-LOCAL</span>
+              </div>
+              <h3 class="hv-card-title">Visitor Comfort &amp; Quality</h3>
+              <p class="hv-card-desc">
+                Tune 3D fidelity, opt-in ambience, and motion comfort before entering the village.
+              </p>
+            </div>
+
+            <div class="hv-control-group">
+              <span id="quality-label" class="hv-control-label">Graphics Preset</span>
+              <div class="hv-segmented" role="group" aria-labelledby="quality-label">
+                <button
+                  v-for="preset in QUALITY_PRESETS"
+                  :key="preset"
+                  type="button"
+                  class="hv-seg-btn"
+                  :class="{ 'hv-seg-btn--active': worldStore.qualityPreset === preset }"
+                  :aria-pressed="worldStore.qualityPreset === preset"
+                  @click="onSelectQuality(preset)"
+                >
+                  {{ preset.charAt(0).toUpperCase() + preset.slice(1) }}
+                </button>
+              </div>
+            </div>
+
+            <div class="hv-toggle-stack">
+              <button
+                type="button"
+                class="hv-toggle-btn"
+                :class="{ 'hv-toggle-btn--on': worldStore.audioEnabled }"
+                :aria-pressed="worldStore.audioEnabled"
+                @click="worldStore.setAudioEnabled(!worldStore.audioEnabled)"
+              >
+                <Volume2 v-if="worldStore.audioEnabled" :size="17" aria-hidden="true" />
+                <VolumeX v-else :size="17" aria-hidden="true" />
+                <span>
+                  {{ worldStore.audioEnabled ? 'Ambient Audio: Enabled' : 'Ambient Audio: Off (Opt-In)' }}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="hv-toggle-btn"
+                :class="{ 'hv-toggle-btn--on': worldStore.reducedMotion }"
+                :aria-pressed="worldStore.reducedMotion"
+                @click="worldStore.setReducedMotion(!worldStore.reducedMotion)"
+              >
+                <ShieldCheck :size="17" aria-hidden="true" />
+                <span>
+                  {{ worldStore.reducedMotion ? 'Reduced Motion: Enabled' : 'Reduced Motion: Off' }}
+                </span>
+              </button>
+            </div>
+
+            <p class="hv-card-footnote">
+              Saved on this device only. No account or personal data is required to explore.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Editorial Destination Directory on Warm Cream with Hairline Rules & Vermilion Icon Badges -->
+      <section id="destinations" class="hv-section" aria-labelledby="destinations-heading">
+        <div class="hv-section-intro">
+          <h2 id="destinations-heading" class="hv-section-title">Eight Village Destinations</h2>
+          <p class="hv-section-lead">
+            Loaded live from Laravel. Every landmark has a deliberate emotional purpose and rolls
+            out cleanly across Phases 2 through 5.
+          </p>
         </div>
 
-        <div class="hv-control-row">
-          <button
-            type="button"
-            class="hv-button hv-button--secondary"
-            :aria-pressed="worldStore.audioEnabled"
-            @click="worldStore.setAudioEnabled(!worldStore.audioEnabled)"
+        <ul v-if="worldStore.config?.destinations.length" class="hv-editorial-list">
+          <li
+            v-for="dest in worldStore.config.destinations"
+            :key="dest.id"
+            class="hv-editorial-row"
           >
-            <Volume2 v-if="worldStore.audioEnabled" :size="16" aria-hidden="true" />
-            <VolumeX v-else :size="16" aria-hidden="true" />
-            <span>{{ worldStore.audioEnabled ? 'Ambient Audio: On' : 'Ambient Audio: Off (Opt-In)' }}</span>
-          </button>
-
-          <button
-            type="button"
-            class="hv-button hv-button--secondary"
-            :aria-pressed="worldStore.reducedMotion"
-            @click="worldStore.setReducedMotion(!worldStore.reducedMotion)"
-          >
-            <span>{{ worldStore.reducedMotion ? 'Reduced Motion: On' : 'Reduced Motion: Off' }}</span>
-          </button>
-        </div>
-
-        <p class="hv-hint">
-          Preferences are saved locally on this device only. No account or registration is required
-          to explore HolidayVerse.
-        </p>
-      </article>
-    </section>
-
-    <section class="hv-destinations" aria-labelledby="destinations-heading">
-      <div class="hv-section-header">
-        <h2 id="destinations-heading">Eight Village Destinations</h2>
-        <p class="hv-hint">
-          Live directory loaded from Laravel. 3D scenes and destination interactions are built
-          incrementally across Phases 2–5.
-        </p>
-      </div>
-
-      <ul v-if="worldStore.config?.destinations.length" class="hv-dest-list">
-        <li
-          v-for="dest in worldStore.config.destinations"
-          :key="dest.id"
-          class="hv-dest-item"
-        >
-          <div class="hv-dest-head">
-            <h3>{{ dest.name }}</h3>
-            <span class="hv-pill" :class="`hv-pill--${dest.status}`">
+            <div class="hv-row-left">
+              <span class="hv-icon-chip" aria-hidden="true">
+                <component :is="destinationIcons[dest.id]" :size="20" />
+              </span>
+              <div class="hv-row-copy">
+                <h3 class="hv-row-title">{{ dest.name }}</h3>
+                <p class="hv-row-tagline">{{ dest.tagline }}</p>
+              </div>
+            </div>
+            <span class="hv-status-pill" :class="`hv-status-pill--${dest.status}`">
               {{ dest.status.replace('_', ' ') }}
             </span>
-          </div>
-          <p class="hv-dest-tagline">{{ dest.tagline }}</p>
-        </li>
-      </ul>
+          </li>
+        </ul>
 
-      <p v-else-if="!worldStore.loading" class="hv-state">
-        Destination directory will appear once the API connection succeeds.
+        <p v-else-if="!worldStore.loading" class="hv-empty-note">
+          Destination directory will appear once the Laravel API connection succeeds.
+        </p>
+      </section>
+
+      <!-- Uppercase Evergreen Marquee Ticker (paused automatically when reduced motion is enabled) -->
+      <section class="hv-marquee-wrap" aria-label="HolidayVerse destinations ticker">
+        <div
+          class="hv-marquee-track"
+          :class="{ 'hv-marquee-track--static': worldStore.reducedMotion }"
+        >
+          <span
+            v-for="(label, idx) in [...marqueeDestinations, ...marqueeDestinations]"
+            :key="`${label}-${idx}`"
+            class="hv-marquee-item"
+          >
+            <span>{{ label }}</span>
+            <span class="hv-marquee-star" aria-hidden="true">*</span>
+          </span>
+        </div>
+      </section>
+
+      <!-- Rounded Dark-Emerald Spotlight Banner for the Centerpiece: Letters You Needed -->
+      <section id="letters" class="hv-spotlight" aria-labelledby="letters-heading">
+        <div class="hv-spotlight-mark" aria-hidden="true">“</div>
+        <h2 id="letters-heading" class="hv-spotlight-title">
+          The Letter House — <em>Letters You Needed</em>
+        </h2>
+        <p class="hv-spotlight-body">
+          At the heart of the village sits a quiet wooden desk with wax-sealed envelopes across
+          eight curated categories — from <em>For the Tired</em> and <em>For the Overthinkers</em>
+          to <em>New Beginnings</em>. Approach in 3D, unseal the envelope, and read in crisp,
+          accessible editorial typography.
+        </p>
+        <div class="hv-spotlight-meta">
+          <span>Centerpiece Milestone · Scheduled for Phase 4</span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="hv-footer">
+      <div class="hv-footer-brand">
+        <span class="hv-wordmark-serif">HolidayVerse 2026</span>
+        <span class="hv-asterisk" aria-hidden="true">*</span>
+      </div>
+      <p class="hv-footer-note">
+        Vue 3 · TypeScript · Three.js · GSAP · Rapier 3D · Laravel · MySQL · Asia/Manila (UTC+8)
       </p>
-    </section>
-  </main>
+    </footer>
+  </div>
 </template>
 
 <style scoped>
-.hv-shell {
-  max-width: 1040px;
+.hv-page {
+  min-height: 100vh;
+  background-color: var(--hv-bg-cream);
+  color: var(--hv-ink-body);
+}
+
+/* Navigation */
+.hv-nav-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(248, 245, 241, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(228, 228, 228, 0.7);
+}
+
+.hv-nav {
+  max-width: var(--hv-container-max);
   margin: 0 auto;
-  padding: var(--hv-space-6) var(--hv-space-4) var(--hv-space-8);
+  padding: 1rem var(--hv-space-5);
   display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-6);
-}
-
-.hv-hero {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-3);
-  max-width: 720px;
-}
-
-.hv-badge {
-  display: inline-flex;
   align-items: center;
-  gap: var(--hv-space-2);
-  width: fit-content;
-  padding: 0.35rem 0.85rem;
-  border-radius: var(--hv-radius-pill);
-  border: 1px solid var(--hv-border-warm);
-  background: var(--hv-surface-subtle);
-  color: var(--hv-accent-gold);
-  font-size: var(--hv-text-sm);
+  justify-content: space-between;
+  gap: var(--hv-space-4);
 }
 
-.hv-title {
-  font-size: var(--hv-text-hero);
-  color: var(--hv-text-primary);
+.hv-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  color: var(--hv-ink-primary);
+  text-decoration: none;
+}
+
+.hv-wordmark:hover {
+  text-decoration: none;
+}
+
+.hv-wordmark-serif {
+  font-family: var(--hv-font-editorial);
+  font-size: 1.9rem;
+  line-height: 1;
+  color: var(--hv-ink-primary);
   letter-spacing: -0.01em;
 }
 
-.hv-subtitle {
-  font-size: var(--hv-text-lg);
-  color: var(--hv-text-secondary);
+.hv-asterisk {
+  color: var(--hv-accent-vermilion);
+  font-family: var(--hv-font-display);
+  font-weight: 700;
+  font-size: 1.55rem;
+  line-height: 1;
 }
 
-.hv-banner {
-  padding: var(--hv-space-4);
-  border-radius: var(--hv-radius-md);
-  border: 1px solid var(--hv-border-strong);
-  background: rgba(231, 185, 99, 0.1);
+.hv-nav-links {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--hv-space-2);
-  font-size: var(--hv-text-sm);
-}
-
-.hv-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-items: center;
   gap: var(--hv-space-5);
 }
 
-.hv-panel {
-  background: var(--hv-surface-elevated);
-  border: 1px solid var(--hv-border-warm);
-  border-radius: var(--hv-radius-lg);
-  padding: var(--hv-space-5);
+.hv-nav-links a {
+  color: var(--hv-ink-body);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.hv-nav-links a:hover {
+  color: var(--hv-brand-green);
+}
+
+.hv-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-4);
+}
+
+.hv-nav-tag {
+  font-size: var(--hv-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--hv-ink-primary);
+}
+
+/* Pill Buttons */
+.hv-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--hv-touch-min);
+  padding: 0.7rem 1.45rem;
+  border-radius: var(--hv-radius-pill);
+  font-weight: 600;
+  font-size: 0.95rem;
+  border: 1px solid transparent;
+  text-decoration: none;
+  transition:
+    background-color var(--hv-duration-fast) var(--hv-ease-out),
+    transform var(--hv-duration-fast) var(--hv-ease-out),
+    border-color var(--hv-duration-fast) var(--hv-ease-out);
+}
+
+.hv-pill-btn:hover {
+  text-decoration: none;
+}
+
+.hv-pill-btn--primary {
+  background-color: var(--hv-brand-green);
+  color: var(--hv-ink-on-brand);
+}
+
+.hv-pill-btn--primary:hover {
+  background-color: var(--hv-brand-green-hover);
+}
+
+.hv-pill-btn--outline {
+  background-color: transparent;
+  color: var(--hv-ink-primary);
+  border-color: var(--hv-border-ink);
+}
+
+.hv-pill-btn--outline:hover {
+  background-color: rgba(26, 26, 26, 0.05);
+}
+
+.hv-pill-btn--light {
+  background-color: var(--hv-bg-white);
+  color: var(--hv-brand-green);
+}
+
+/* Main Container */
+.hv-main {
+  max-width: var(--hv-container-max);
+  margin: 0 auto;
+  padding: var(--hv-space-7) var(--hv-space-5) var(--hv-space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-8);
+}
+
+/* Split Hero */
+.hv-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+  align-items: center;
+  gap: var(--hv-space-7);
+  padding-top: var(--hv-space-4);
+}
+
+.hv-hero-copy {
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-4);
 }
 
-.hv-panel-title {
-  display: flex;
+.hv-eyebrow {
+  display: inline-flex;
   align-items: center;
-  gap: var(--hv-space-2);
-  font-size: var(--hv-text-xl);
-  color: var(--hv-accent-gold);
+  gap: 0.45rem;
+  width: fit-content;
+  padding: 0.4rem 0.9rem;
+  border-radius: var(--hv-radius-pill);
+  background: var(--hv-surface-cream-pill);
+  color: var(--hv-brand-green);
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
 }
 
-.hv-specs {
-  margin: 0;
+.hv-hero-title {
+  font-size: var(--hv-text-hero);
+  font-weight: 500;
+  color: var(--hv-brand-green);
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+}
+
+.hv-hero-lead {
+  font-size: var(--hv-text-lead);
+  line-height: 1.5;
+  color: var(--hv-ink-body);
+  max-width: 560px;
+}
+
+.hv-hero-lead em {
+  font-family: var(--hv-font-editorial);
+  font-style: italic;
+  font-size: 1.18em;
+  color: var(--hv-ink-primary);
+}
+
+.hv-hero-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hv-space-3);
+  padding-top: var(--hv-space-2);
+}
+
+/* Sculptural 3D-inspired Emblem Stage */
+.hv-hero-visual {
+  display: flex;
+  justify-content: center;
+}
+
+.hv-emblem-stage {
+  position: relative;
+  width: min(360px, 100%);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+}
+
+.hv-glass-ribbon {
+  position: absolute;
+  inset: 12% 8%;
+  border-radius: 42% 58% 60% 40% / 44% 42% 58% 56%;
+  background: radial-gradient(
+    circle at 30% 25%,
+    rgba(255, 255, 255, 0.9),
+    rgba(0, 96, 52, 0.08) 65%,
+    rgba(255, 67, 16, 0.07) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: var(--hv-shadow-elevated);
+}
+
+.hv-star-emblem {
+  position: relative;
+  width: 72%;
+  height: 72%;
+  filter: drop-shadow(0 22px 34px rgba(255, 67, 16, 0.28));
+}
+
+.hv-glass-card-float {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--hv-border-light);
+  box-shadow: var(--hv-shadow-card);
+  font-size: var(--hv-text-xs);
+  font-weight: 600;
+  color: var(--hv-ink-primary);
+}
+
+.hv-float-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hv-brand-emerald-bright);
+}
+
+/* Fallback Banner */
+.hv-fallback-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-3);
+  padding: var(--hv-space-4) var(--hv-space-5);
+  border-radius: var(--hv-radius-md);
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
+  box-shadow: var(--hv-shadow-card);
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-primary);
+}
+
+/* Deep Emerald Rounded Band */
+.hv-emerald-band {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(0, 184, 101, 0.22), transparent 46%),
+    radial-gradient(circle at 86% 88%, rgba(0, 96, 52, 0.4), transparent 52%),
+    linear-gradient(145deg, var(--hv-bg-emerald-deep) 0%, var(--hv-bg-emerald-mid) 100%);
+  color: var(--hv-ink-on-dark);
+  border-radius: var(--hv-radius-xl);
+  padding: clamp(2rem, 4.5vw, 3.75rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-6);
+  box-shadow: var(--hv-shadow-elevated);
+}
+
+.hv-band-header {
+  max-width: 680px;
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-3);
 }
 
-.hv-spec-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  padding-bottom: var(--hv-space-2);
-  border-bottom: 1px solid rgba(255, 248, 232, 0.08);
+.hv-band-eyebrow {
+  font-size: var(--hv-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--hv-brand-emerald-bright);
 }
 
-.hv-spec-row:last-child {
+.hv-band-title {
+  color: var(--hv-ink-on-dark);
+  font-size: var(--hv-text-section);
+  letter-spacing: -0.025em;
+}
+
+.hv-band-subtitle {
+  color: var(--hv-ink-on-dark-muted);
+  font-size: var(--hv-text-base);
+}
+
+.hv-emerald-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--hv-space-5);
+  align-items: stretch;
+}
+
+/* Dark Glass Card vs High-Contrast White Card */
+.hv-card-glass {
+  background: var(--hv-surface-dark-glass);
+  border: 1px solid var(--hv-border-on-dark);
+  border-radius: var(--hv-radius-lg);
+  padding: var(--hv-space-6);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-5);
+}
+
+.hv-card-white {
+  background: var(--hv-bg-white);
+  color: var(--hv-ink-body);
+  border-radius: var(--hv-radius-lg);
+  padding: var(--hv-space-6);
+  box-shadow: var(--hv-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-4);
+}
+
+.hv-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.hv-card-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-2);
+}
+
+.hv-card-kicker {
+  font-size: var(--hv-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--hv-brand-emerald-bright);
+}
+
+.hv-card-kicker--green {
+  color: var(--hv-brand-green);
+}
+
+.hv-loved-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--hv-radius-pill);
+  background: var(--hv-accent-vermilion-soft);
+  color: var(--hv-accent-vermilion);
+}
+
+.hv-card-title {
+  font-size: var(--hv-text-card);
+  color: var(--hv-brand-green);
+  letter-spacing: -0.03em;
+}
+
+.hv-card-title--light {
+  color: var(--hv-ink-on-dark);
+}
+
+.hv-card-desc {
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-secondary);
+}
+
+.hv-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-4);
+}
+
+.hv-check-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--hv-space-3);
+  padding-bottom: var(--hv-space-3);
+  border-bottom: 1px solid var(--hv-border-on-dark);
+}
+
+.hv-check-list li:last-child {
   border-bottom: none;
   padding-bottom: 0;
 }
 
-.hv-spec-row dt {
-  font-size: var(--hv-text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--hv-text-muted);
+.hv-check-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: rgba(0, 184, 101, 0.2);
+  color: var(--hv-brand-emerald-bright);
+  display: grid;
+  place-items: center;
 }
 
-.hv-spec-row dd {
-  margin: 0;
+.hv-check-label {
+  display: block;
+  font-size: var(--hv-text-xs);
+  color: var(--hv-ink-on-dark-muted);
+}
+
+.hv-check-value {
+  display: block;
   font-size: var(--hv-text-sm);
-  color: var(--hv-text-primary);
+  color: var(--hv-ink-on-dark);
+  font-weight: 600;
+  word-break: break-word;
 }
 
 .hv-mono {
   font-family: var(--hv-font-mono);
 }
 
-.hv-status-ok {
-  color: var(--hv-status-ok);
-  font-weight: 600;
-}
-
-.hv-state {
+.hv-state-dark {
   font-size: var(--hv-text-sm);
-  color: var(--hv-text-secondary);
+  color: var(--hv-ink-on-dark-muted);
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-3);
 }
 
-.hv-state--error {
-  color: var(--hv-status-error);
+.hv-state-dark--error {
+  color: var(--hv-status-error-on-dark);
 }
 
+/* Controls Inside White Card */
 .hv-control-group {
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-2);
 }
 
-.hv-label {
+.hv-control-label {
   font-size: var(--hv-text-sm);
-  color: var(--hv-text-secondary);
+  font-weight: 600;
+  color: var(--hv-ink-primary);
 }
 
 .hv-segmented {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: var(--hv-space-2);
+  padding: 4px;
+  border-radius: var(--hv-radius-pill);
+  background: var(--hv-bg-cream);
+  border: 1px solid var(--hv-border-light);
 }
 
 .hv-seg-btn {
-  border-radius: var(--hv-radius-sm);
-  border: 1px solid var(--hv-border-warm);
+  border: none;
+  border-radius: var(--hv-radius-pill);
   background: transparent;
-  color: var(--hv-text-secondary);
-  padding: 0.5rem 0.75rem;
+  color: var(--hv-ink-body);
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+  padding: 0.45rem 0.75rem;
   transition: background-color var(--hv-duration-fast) var(--hv-ease-out);
 }
 
 .hv-seg-btn--active {
-  background: var(--hv-accent-gold);
-  color: var(--hv-text-ink);
-  border-color: var(--hv-accent-gold);
-  font-weight: 600;
+  background: var(--hv-brand-green);
+  color: var(--hv-ink-on-brand);
 }
 
-.hv-control-row {
+.hv-toggle-stack {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--hv-space-2);
 }
 
-.hv-button {
+.hv-toggle-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.7rem 1.1rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  color: var(--hv-ink-primary);
+  font-size: var(--hv-text-sm);
+  font-weight: 600;
+  text-align: left;
+  transition:
+    background-color var(--hv-duration-fast) var(--hv-ease-out),
+    border-color var(--hv-duration-fast) var(--hv-ease-out);
+}
+
+.hv-toggle-btn--on {
+  background: var(--hv-brand-green);
+  border-color: var(--hv-brand-green);
+  color: var(--hv-ink-on-brand);
+}
+
+.hv-card-footnote {
+  margin-top: auto;
+  font-size: var(--hv-text-xs);
+  color: var(--hv-ink-muted);
+}
+
+/* Editorial Destination List on Cream */
+.hv-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-5);
+}
+
+.hv-section-intro {
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
   gap: var(--hv-space-2);
-  padding: 0.55rem 1rem;
-  border-radius: var(--hv-radius-sm);
-  border: 1px solid var(--hv-border-warm);
-  background: var(--hv-surface-subtle);
-  color: var(--hv-text-primary);
-  font-size: var(--hv-text-sm);
 }
 
-.hv-button--secondary:hover {
-  border-color: var(--hv-border-strong);
+.hv-section-title {
+  font-size: var(--hv-text-section);
+  color: var(--hv-brand-green);
 }
 
-.hv-hint {
-  font-size: var(--hv-text-sm);
-  color: var(--hv-text-muted);
+.hv-section-lead {
+  font-size: var(--hv-text-base);
+  color: var(--hv-ink-body);
 }
 
-.hv-destinations {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-4);
-}
-
-.hv-section-header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-1);
-}
-
-.hv-dest-list {
+.hv-editorial-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--hv-space-4);
+  border-top: 1px solid var(--hv-border-light);
 }
 
-.hv-dest-item {
-  background: var(--hv-surface-elevated);
-  border: 1px solid var(--hv-border-warm);
-  border-radius: var(--hv-radius-md);
-  padding: var(--hv-space-4);
+.hv-editorial-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-4);
+  padding: var(--hv-space-5) 0;
+  border-bottom: 1px solid var(--hv-border-light);
+}
+
+.hv-row-left {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-4);
+  min-width: 0;
+}
+
+.hv-icon-chip {
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--hv-accent-vermilion);
+  color: var(--hv-ink-on-brand);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 18px rgba(255, 67, 16, 0.22);
+}
+
+.hv-icon-chip--sm {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.hv-row-copy {
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-2);
+  gap: 0.2rem;
 }
 
-.hv-dest-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--hv-space-2);
+.hv-row-title {
+  font-size: clamp(1.3rem, 2.2vw, 1.85rem);
+  color: var(--hv-brand-green);
+  letter-spacing: -0.025em;
 }
 
-.hv-dest-head h3 {
-  font-size: var(--hv-text-lg);
-}
-
-.hv-dest-tagline {
+.hv-row-tagline {
   font-size: var(--hv-text-sm);
-  color: var(--hv-text-secondary);
+  color: var(--hv-ink-secondary);
 }
 
-.hv-pill {
+.hv-status-pill {
+  flex-shrink: 0;
   font-size: var(--hv-text-xs);
-  padding: 0.15rem 0.55rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.35rem 0.85rem;
   border-radius: var(--hv-radius-pill);
-  text-transform: capitalize;
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-white);
+  color: var(--hv-ink-muted);
+}
+
+.hv-status-pill--available {
+  border-color: var(--hv-brand-green);
+  color: var(--hv-brand-green);
+}
+
+.hv-status-pill--preview {
+  border-color: var(--hv-accent-vermilion);
+  color: var(--hv-accent-vermilion);
+}
+
+.hv-empty-note {
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-muted);
+}
+
+/* Marquee Strip */
+.hv-marquee-wrap {
+  overflow: hidden;
+  padding: var(--hv-space-4) 0;
+  border-top: 1px solid var(--hv-border-light);
+  border-bottom: 1px solid var(--hv-border-light);
+}
+
+.hv-marquee-track {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-5);
+  width: max-content;
+  animation: hv-marquee 34s linear infinite;
+}
+
+.hv-marquee-track--static {
+  animation: none;
+  flex-wrap: wrap;
+  width: auto;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: auto;
+    justify-content: center;
+  }
+}
+
+@keyframes hv-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.hv-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hv-space-5);
+  font-family: var(--hv-font-display);
+  font-size: clamp(1.35rem, 2.8vw, 2.25rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--hv-brand-green);
   white-space: nowrap;
-  border: 1px solid var(--hv-border-warm);
-  color: var(--hv-text-secondary);
 }
 
-.hv-pill--available {
-  border-color: var(--hv-status-ok);
-  color: var(--hv-status-ok);
+.hv-marquee-star {
+  color: var(--hv-accent-vermilion);
 }
 
-.hv-pill--preview {
-  border-color: var(--hv-accent-gold);
-  color: var(--hv-accent-gold);
+/* Spotlight Card (Mirrors Rounded Dark-Emerald Testimonial Banner) */
+.hv-spotlight {
+  background:
+    radial-gradient(circle at 80% 20%, rgba(0, 184, 101, 0.2), transparent 48%),
+    linear-gradient(155deg, var(--hv-bg-emerald-deep) 0%, var(--hv-bg-emerald-mid) 100%);
+  color: var(--hv-ink-on-dark);
+  border-radius: var(--hv-radius-xl);
+  padding: clamp(2.25rem, 5vw, 4rem);
+  display: flex;
+  flex-direction: column;
+  gap: var(--hv-space-4);
+  box-shadow: var(--hv-shadow-elevated);
+}
+
+.hv-spotlight-mark {
+  font-family: var(--hv-font-editorial);
+  font-size: 4.5rem;
+  line-height: 0.65;
+  color: var(--hv-accent-vermilion);
+}
+
+.hv-spotlight-title {
+  color: var(--hv-ink-on-dark);
+  font-size: clamp(1.85rem, 3.4vw, 2.75rem);
+}
+
+.hv-spotlight-title em {
+  font-family: var(--hv-font-editorial);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.hv-spotlight-body {
+  max-width: 720px;
+  font-size: var(--hv-text-lead);
+  line-height: 1.55;
+  color: var(--hv-ink-on-dark-muted);
+}
+
+.hv-spotlight-meta {
+  font-size: var(--hv-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hv-brand-emerald-bright);
+}
+
+/* Footer */
+.hv-footer {
+  max-width: var(--hv-container-max);
+  margin: 0 auto;
+  padding: var(--hv-space-6) var(--hv-space-5) var(--hv-space-7);
+  border-top: 1px solid var(--hv-border-light);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hv-space-3);
+}
+
+.hv-footer-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+}
+
+.hv-footer-note {
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-muted);
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .hv-nav-links,
+  .hv-nav-tag {
+    display: none;
+  }
+
+  .hv-hero {
+    grid-template-columns: 1fr;
+    gap: var(--hv-space-5);
+  }
+
+  .hv-emblem-stage {
+    width: min(260px, 82%);
+  }
+
+  .hv-editorial-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 </style>

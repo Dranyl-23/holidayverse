@@ -1,70 +1,106 @@
-/* HolidayVerse 2026 — Warm Winter Night & Candlelight Design Tokens */
+/* HolidayVerse 2026 — Editorial Evergreen, Warm Cream & Vermilion Design Tokens
+ * Visual language inspired by tactile editorial minimalism:
+ * warm cream canvases, forest evergreen headings & pills, deep emerald hero/feature blocks,
+ * frosted translucent glass surfaces, and electric holly-vermilion accents.
+ */
 
 :root {
-  /* Palette — Deep Winter Night Sky, Pine, Candlelight Gold & Parchment */
-  --hv-bg-night: #0b1320;
-  --hv-bg-twilight: #132033;
-  --hv-bg-cabin: #1a2638;
-  --hv-bg-parchment: #fbf5e8;
-  --hv-bg-parchment-warm: #f3e8d2;
+  /* Core Surfaces */
+  --hv-bg-cream: #f8f5f1;
+  --hv-bg-cream-soft: #f7f5f0;
+  --hv-bg-white: #ffffff;
+  --hv-bg-emerald-deep: #032817;
+  --hv-bg-emerald-mid: #00341c;
+  --hv-bg-emerald-brand: #006034;
 
-  --hv-surface-elevated: rgba(19, 32, 51, 0.9);
-  --hv-surface-subtle: rgba(255, 248, 232, 0.06);
-  --hv-border-warm: rgba(235, 198, 128, 0.24);
-  --hv-border-strong: rgba(235, 198, 128, 0.48);
+  /* Translucent & Glass Surfaces */
+  --hv-surface-dark-glass: rgba(217, 255, 137, 0.07);
+  --hv-surface-dark-glass-strong: rgba(217, 255, 137, 0.13);
+  --hv-surface-light-card: #ffffff;
+  --hv-surface-cream-pill: rgba(0, 96, 52, 0.07);
 
-  --hv-text-primary: #f6efe2;
-  --hv-text-secondary: #c9d2df;
-  --hv-text-muted: #93a3b8;
-  --hv-text-ink: #241b15;
-  --hv-text-ink-muted: #5b493c;
+  /* Brand & Festive Accents */
+  --hv-brand-green: #006034;
+  --hv-brand-green-hover: #004e2a;
+  --hv-brand-emerald-bright: #00b865;
+  --hv-accent-vermilion: #ff4310;
+  --hv-accent-vermilion-hover: #e6390a;
+  --hv-accent-vermilion-soft: rgba(255, 67, 16, 0.12);
 
-  --hv-accent-gold: #e7b963;
-  --hv-accent-gold-hover: #f2ca7d;
-  --hv-accent-ember: #d97642;
-  --hv-accent-pine: #3c7c65;
-  --hv-accent-berry: #b84a53;
+  /* Typography Ink */
+  --hv-ink-primary: #1a1a1a;
+  --hv-ink-body: #4a4a4a;
+  --hv-ink-secondary: #484848;
+  --hv-ink-muted: #767676;
+  --hv-ink-subtle: #888888;
+  --hv-ink-on-dark: #f7f5f0;
+  --hv-ink-on-dark-muted: rgba(247, 245, 240, 0.76);
+  --hv-ink-on-brand: #ffffff;
 
-  --hv-status-ok: #5bb88c;
-  --hv-status-warn: #e5a94c;
-  --hv-status-error: #e06d6d;
+  /* Borders & Dividers */
+  --hv-border-light: #e4e4e4;
+  --hv-border-ink: #1a1a1a;
+  --hv-border-on-dark: rgba(255, 255, 255, 0.14);
+  --hv-border-on-dark-strong: rgba(255, 255, 255, 0.28);
 
-  /* Typography */
-  --hv-font-display: Georgia, 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
-  --hv-font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Status Colors (WCAG AA compliant on both light & dark contexts) */
+  --hv-status-ok: #00b865;
+  --hv-status-ok-dark: #006034;
+  --hv-status-warn: #c46a00;
+  --hv-status-error: #c72c18;
+  --hv-status-error-on-dark: #ff8c78;
+
+  /* Shadows */
+  --hv-shadow-card:
+    0 2px 4px rgba(0, 0, 0, 0.06),
+    0 1px 0 rgba(0, 0, 0, 0.04),
+    0 0 0 1px rgba(255, 255, 255, 0.15);
+  --hv-shadow-elevated: 0 24px 56px rgba(3, 40, 23, 0.14);
+  --hv-shadow-emblem: 0 28px 60px rgba(255, 67, 16, 0.22);
+
+  /* Typography Families */
+  --hv-font-display: 'Rethink Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --hv-font-sans: 'DM Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --hv-font-editorial: 'Instrument Serif', Georgia, 'Palatino Linotype', serif;
   --hv-font-mono: 'Cascadia Code', Consolas, ui-monospace, monospace;
 
   /* Type Scale */
   --hv-text-xs: 0.75rem;
   --hv-text-sm: 0.875rem;
-  --hv-text-base: 1rem;
-  --hv-text-lg: 1.125rem;
-  --hv-text-xl: 1.375rem;
-  --hv-text-2xl: clamp(1.75rem, 3vw, 2.35rem);
-  --hv-text-hero: clamp(2.15rem, 4.5vw, 3.35rem);
+  --hv-text-base: 1.0625rem;
+  --hv-text-lg: 1.25rem;
+  --hv-text-lead: clamp(1.125rem, 1.8vw, 1.375rem);
+  --hv-text-card: clamp(1.5rem, 2.2vw, 2rem);
+  --hv-text-section: clamp(2.1rem, 4vw, 3.4rem);
+  --hv-text-hero: clamp(2.6rem, 5.2vw, 4rem);
 
-  /* Spacing & Radii */
+  /* Spacing */
   --hv-space-1: 0.25rem;
   --hv-space-2: 0.5rem;
   --hv-space-3: 0.75rem;
   --hv-space-4: 1rem;
   --hv-space-5: 1.5rem;
   --hv-space-6: 2rem;
-  --hv-space-8: 3rem;
+  --hv-space-7: 3rem;
+  --hv-space-8: 4.5rem;
+  --hv-container-max: 1220px;
 
-  --hv-radius-sm: 6px;
-  --hv-radius-md: 12px;
-  --hv-radius-lg: 18px;
+  /* Radii (Generous Organic Geometry) */
+  --hv-radius-sm: 12px;
+  --hv-radius-md: 20px;
+  --hv-radius-lg: 30px;
+  --hv-radius-xl: 40px;
   --hv-radius-pill: 9999px;
 
   /* Motion */
-  --hv-duration-fast: 150ms;
-  --hv-duration-normal: 280ms;
-  --hv-duration-slow: 520ms;
+  --hv-duration-fast: 160ms;
+  --hv-duration-normal: 300ms;
+  --hv-duration-slow: 560ms;
   --hv-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Focus & Touch Accessibility */
-  --hv-focus-ring: 0 0 0 3px rgba(231, 185, 99, 0.65);
+  /* Accessibility */
+  --hv-focus-ring: 0 0 0 3px rgba(255, 67, 16, 0.45);
+  --hv-focus-ring-dark: 0 0 0 3px rgba(0, 184, 101, 0.65);
   --hv-touch-min: 44px;
 }
 

@@ -4,24 +4,28 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background-color: var(--hv-bg-night);
-  color: var(--hv-text-primary);
+  background-color: var(--hv-bg-cream);
+  color: var(--hv-ink-body);
   font-family: var(--hv-font-sans);
   font-size: 16px;
-  line-height: 1.6;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
-}
-
-body {
-  background-image:
-    radial-gradient(circle at 20% 10%, rgba(231, 185, 99, 0.08), transparent 40%),
-    radial-gradient(circle at 80% 18%, rgba(60, 124, 101, 0.1), transparent 42%),
-    linear-gradient(180deg, #09101c 0%, #101d30 55%, #0c1625 100%);
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
@@ -29,8 +33,10 @@ h2,
 h3,
 h4 {
   font-family: var(--hv-font-display);
-  font-weight: 600;
-  line-height: 1.2;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--hv-brand-green);
   margin: 0;
 }
 
@@ -39,7 +45,13 @@ p {
 }
 
 a {
-  color: var(--hv-accent-gold);
+  color: var(--hv-brand-green);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 button,
