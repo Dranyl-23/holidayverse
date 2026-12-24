@@ -30,6 +30,20 @@ export interface RequestOptions {
 
 const DEFAULT_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1';
 
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const parts = document.cookie ? document.cookie.split('; ') : [];
+  for (const part of parts) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    const key = part.slice(0, eq);
+    if (key === name) {
+      return decodeURIComponent(part.slice(eq + 1));
+    }
+  }
+  return null;
+}
+
 export async function apiRequest<TData>(
   path: string,
   dataSchema: z.ZodType<TData>,
@@ -45,6 +59,8 @@ export async function apiRequest<TData>(
 
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const url = `${DEFAULT_BASE_URL.replace(/\/$/, '')}${normalizedPath}`;
+  const isMutating = method !== 'GET';
+  const xsrfToken = isMutating ? readCookie('XSRF-TOKEN') : null;
 
   try {
     const response = await fetch(url, {
@@ -52,6 +68,8 @@ export async function apiRequest<TData>(
       credentials: 'same-origin',
       headers: {
         Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(xsrfToken ? { 'X-XSRF-TOKEN': xsrfToken } : {}),
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...headers,
       },

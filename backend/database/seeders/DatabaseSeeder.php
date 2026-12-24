@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             WorldSettingsSeeder::class,
+            AdminUsersSeeder::class,
             LettersSeeder::class,
             Phase5DestinationsSeeder::class,
         ]);

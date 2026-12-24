@@ -2,6 +2,26 @@
 
 All notable changes to **HolidayVerse 2026** are documented in this file.
 
+## [Unreleased] — Phase 6: Backend, CMS, and Administration (2026-12-25)
+
+### Added
+- Laravel Sanctum (`v4.5.0`) SPA stateful cookie authentication + CSRF protection (`config/sanctum.php`, `$middleware->statefulApi()`), Argon2id password hashing (`config/hashing.php`), per-account/IP login rate limiting, and uniform `401`/`403` JSON exception rendering (`bootstrap/app.php`).
+- RBAC schema & enforcement: `users` RBAC columns (`public_id`, `role`, `is_active`, `last_login_at`), `AdminRole` enum (`super_admin`, `moderator`, `editor`), `LetterPolicy`, `GiftPolicy`, deny-by-default Gates, `Model::preventLazyLoading()` outside production, and local `AdminUsersSeeder`.
+- Immutable `audit_logs` table & `AuditLog` model (blocks updates/deletes via `LogicException`) with `AuditLogService`, plus privacy-preserving `analytics_events` daily aggregator (`AnalyticsService`).
+- Protected `/api/v1/admin/*` endpoints: `AdminAuthController`, `AdminDashboardController`, `AdminLetterController` (enforcing mandatory 4-point editorial checklist before publishing), `AdminGiftController`, `AdminModerationController` (unified public UGC queue + report resolution strictly excluding private wishes/capsules), and `AdminSystemController` (world settings + read-only audit logs).
+- Scheduled daily retention pruning command (`php artisan holidayverse:prune-retention`) registered in `routes/console.php`.
+- Lazy-loaded Editorial Evergreen Vue Admin CMS (`frontend/src/features/admin/AdminShellView.vue`, `adminContracts.ts`, `adminService.ts`) with automatic Sanctum `X-XSRF-TOKEN` support in `apiClient.ts`, completely isolated from the public visitor bundle.
+- Comprehensive PHPUnit RBAC, Editorial, Moderation, Audit, and Retention feature test suite (`AdminCmsAndRbacTest.php`, 25/25 passing).
+- Created `SECURITY_REQUIREMENTS.md` and updated `DATABASE_DESIGN.md`, `API_SPECIFICATION.md`, and `README.md`.
+
+## [Unreleased] — Visual, 3D Realism & UX Polish (2026-12-25)
+
+### Added
+- Animated studio-lit optical blown-glass 3D split-star hero sculpture (`HeroSculpture3D.vue` + smooth-min SDF `splitGlassStarGeometry.ts` + unit test).
+- High-detail 3D Christmas Village visual upgrade (`proceduralTextures.ts`, twilight PMREM IBL, moon & aurora sky, bokeh snowfall, 6-tier fairy-lit tree, Victorian streetlamps with halos & snow light pools, lantern-bearing winter traveler avatar, and High-preset selective bloom).
+- Lazy-loaded Editorial Evergreen 404 Not Found page (`NotFoundView.vue`).
+- Custom Editorial Evergreen scrollbars (`global.css`), consolidated in-game `Settings` modal in `VillageWorldViewport.vue`, and friendly everyday visitor copy across all views.
+
 ## [Unreleased] — Phase 5: Remaining Village Destinations (2026-12-24)
 
 ### Added
