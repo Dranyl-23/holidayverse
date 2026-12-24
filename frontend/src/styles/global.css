@@ -30,6 +30,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+html.hv-scroll-locked,
+body.hv-scroll-locked {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
 /* Custom Editorial Evergreen Scrollbars across page & overlays */
 * {
   scrollbar-width: thin;

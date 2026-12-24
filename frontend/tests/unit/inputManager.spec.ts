@@ -62,4 +62,26 @@ describe('InputManager', () => {
 
     input.dispose();
   });
+
+  it('remaps pointer look deltas cleanly when canvas is CSS-rotated 90deg for mobile landscape fullscreen', () => {
+    const canvas = document.createElement('canvas');
+    const input = new InputManager();
+    input.attach(canvas);
+    input.setRotated90(true);
+
+    // Drag downward in portrait screen coords (+clientY) = rightward look in 90deg CW rotated landscape
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerType: 'mouse', button: 0, clientX: 100, clientY: 100 }),
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { pointerType: 'mouse', clientX: 100, clientY: 200 }),
+    );
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse' }));
+
+    const sample = input.sampleFrame();
+    expect(sample.lookX).toBeLessThan(0);
+    expect(sample.lookY).toBeCloseTo(0, 5);
+
+    input.dispose();
+  });
 });

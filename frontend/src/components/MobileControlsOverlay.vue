@@ -2,9 +2,11 @@
 import { onBeforeUnmount, ref } from 'vue';
 import { ArrowUp, Hand } from '@lucide/vue';
 
-defineProps<{
+const props = defineProps<{
   hasActivePrompt: boolean;
   promptActionHint?: string;
+  rotated90?: boolean;
+  compactLandscape?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -58,8 +60,11 @@ function onJoyUp(ev: PointerEvent): void {
 }
 
 function updateJoystickFromEvent(ev: PointerEvent): void {
-  const rawDx = ev.clientX - joyCenterX;
-  const rawDy = ev.clientY - joyCenterY;
+  const screenDx = ev.clientX - joyCenterX;
+  const screenDy = ev.clientY - joyCenterY;
+  // When parent frame is CSS-rotated 90deg clockwise, remap screen offsets into landscape local axes
+  const rawDx = props.rotated90 ? screenDy : screenDx;
+  const rawDy = props.rotated90 ? -screenDx : screenDy;
   const dist = Math.hypot(rawDx, rawDy);
   const clampedDist = Math.min(dist, JOY_MAX_RADIUS);
   const angle = Math.atan2(rawDy, rawDx);
@@ -70,7 +75,7 @@ function updateJoystickFromEvent(ev: PointerEvent): void {
   knobX.value = dx;
   knobY.value = dy;
 
-  // Screen Y down is negative forward movement
+  // Landscape Y down is negative forward movement
   const normX = dx / JOY_MAX_RADIUS;
   const normY = -dy / JOY_MAX_RADIUS;
   emit('joystick-move', normX, normY);
@@ -88,10 +93,12 @@ function onLookDown(ev: PointerEvent): void {
 function onLookMove(ev: PointerEvent): void {
   if (ev.pointerId !== lookPointerId) return;
   ev.stopPropagation();
-  const dx = ev.clientX - lastLookX;
-  const dy = ev.clientY - lastLookY;
+  const screenDx = ev.clientX - lastLookX;
+  const screenDy = ev.clientY - lastLookY;
   lastLookX = ev.clientX;
   lastLookY = ev.clientY;
+  const dx = props.rotated90 ? screenDy : screenDx;
+  const dy = props.rotated90 ? -screenDx : screenDy;
   emit('look-delta', dx, dy);
 }
 
@@ -108,7 +115,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="hv-mobile-controls" aria-label="Touch movement and camera controls">
+  <div
+    class="hv-mobile-controls"
+    :class="{ 'hv-mobile-controls--landscape': compactLandscape }"
+    aria-label="Touch movement and camera controls"
+  >
     <!-- Left Virtual Analog Joystick -->
     <div
       ref="joystickEl"
@@ -251,5 +262,32 @@ onBeforeUnmount(() => {
   border-color: var(--hv-accent-vermilion);
   color: var(--hv-ink-on-brand);
   box-shadow: 0 8px 20px rgba(255, 67, 16, 0.35);
+}
+
+.hv-mobile-controls--landscape {
+  left: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-bottom));
+  bottom: 3.7rem;
+}
+
+.hv-mobile-controls--landscape .hv-joystick-base {
+  width: 92px;
+  height: 92px;
+}
+
+.hv-mobile-controls--landscape .hv-joystick-knob {
+  width: 38px;
+  height: 38px;
+}
+
+.hv-mobile-controls--landscape .hv-look-pad {
+  width: 82px;
+  height: 82px;
+  border-radius: 18px;
+}
+
+.hv-mobile-controls--landscape .hv-touch-btn {
+  width: 44px;
+  height: 44px;
 }
 </style>

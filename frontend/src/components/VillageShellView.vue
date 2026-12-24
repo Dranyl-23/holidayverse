@@ -426,6 +426,7 @@ onMounted(() => {
 <style scoped>
 .hv-page {
   min-height: 100vh;
+  overflow-x: clip;
   background-color: var(--hv-bg-cream);
   color: var(--hv-ink-body);
 }

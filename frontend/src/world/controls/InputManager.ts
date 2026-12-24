@@ -44,6 +44,7 @@ export class InputManager {
   private interactQueued = false;
   private pauseQueued = false;
   private controlsLocked = false;
+  private rotated90 = false;
 
   private isMouseDragging = false;
   private lastMouseX = 0;
@@ -95,10 +96,13 @@ export class InputManager {
       }
 
       if (!this.isMouseDragging || ev.pointerType !== 'mouse') return;
-      const dx = ev.clientX - this.lastMouseX;
-      const dy = ev.clientY - this.lastMouseY;
+      const rawDx = ev.clientX - this.lastMouseX;
+      const rawDy = ev.clientY - this.lastMouseY;
       this.lastMouseX = ev.clientX;
       this.lastMouseY = ev.clientY;
+      // When the viewport is CSS-rotated 90deg clockwise on mobile portrait, remap screen deltas into landscape axes
+      const dx = this.rotated90 ? rawDy : rawDx;
+      const dy = this.rotated90 ? -rawDx : rawDy;
       this.pendingLookX -= dx * 0.0046;
       this.pendingLookY -= dy * 0.0036;
     };
@@ -141,6 +145,10 @@ export class InputManager {
     if (locked) {
       this.clearHeldInputs();
     }
+  }
+
+  setRotated90(rotated: boolean): void {
+    this.rotated90 = rotated;
   }
 
   clearPauseQueue(): void {

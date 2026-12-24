@@ -5,6 +5,7 @@ import type { ActiveInteractionPrompt } from '@/contracts';
 defineProps<{
   prompt: ActiveInteractionPrompt | null;
   elevatedForTouch?: boolean;
+  compactLandscape?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -17,7 +18,10 @@ const emit = defineEmits<{
     <div
       v-if="prompt"
       class="hv-prompt-wrap"
-      :class="{ 'hv-prompt-wrap--touch': elevatedForTouch }"
+      :class="{
+        'hv-prompt-wrap--touch': elevatedForTouch && !compactLandscape,
+        'hv-prompt-wrap--landscape': compactLandscape,
+      }"
       role="status"
       aria-live="polite"
     >
@@ -46,6 +50,20 @@ const emit = defineEmits<{
 
 .hv-prompt-wrap--touch {
   bottom: 12.25rem;
+}
+
+.hv-prompt-wrap--landscape {
+  bottom: 3.55rem;
+}
+
+.hv-prompt-wrap--landscape .hv-prompt-pill {
+  min-height: 38px;
+  padding: 0.35rem 0.95rem;
+}
+
+.hv-prompt-wrap--landscape .hv-prompt-text strong {
+  font-size: 0.78rem;
+  white-space: nowrap;
 }
 
 .hv-prompt-wrap--touch .hv-prompt-pill {

@@ -320,6 +320,14 @@ export class WorldManager {
     this.inputManager.triggerJump();
   }
 
+  setCanvasRotated90(rotated: boolean): void {
+    this.inputManager.setRotated90(rotated);
+  }
+
+  forceResize(): void {
+    this.handleResize();
+  }
+
   dismissActiveInteraction(): void {
     this.inputManager.clearPauseQueue();
     if (this.activeDismissHandler) {

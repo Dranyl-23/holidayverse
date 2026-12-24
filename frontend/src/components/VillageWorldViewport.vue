@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   Activity,
   ArrowLeft,
@@ -53,6 +53,7 @@ const QUALITY_LABELS: Record<QualityPreset, string> = {
 };
 
 const worldStore = useWorldStore();
+const worldFrameRef = ref<HTMLElement | null>(null);
 const canvasHost = ref<HTMLElement | null>(null);
 
 // CRITICAL BOUNDARY RULE: Never wrap WorldManager / Three.js / Rapier objects in Vue reactive()
@@ -69,6 +70,10 @@ const isExpanded = ref(false);
 const isWorldHovered = ref(false);
 const showTelemetry = ref(false);
 const showTouchControls = ref(false);
+const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280);
+const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 720);
+const isMobileViewport = ref(false);
+let enteredNativeFullscreen = false;
 const telemetry = ref<WorldTelemetry | null>(null);
 const activePrompt = ref<ActiveInteractionPrompt | null>(null);
 const seatedBenchLabel = ref<string | null>(null);
@@ -84,9 +89,66 @@ const activeLandmark = computed(() =>
   getLandmarkById(activeSceneId.value === 'letter-house' ? 'letter-house' : props.focusedLandmark),
 );
 
-function detectDefaultTouchMode(): boolean {
+/**
+ * Automatically switches mobile portrait fullscreen into a true horizontal landscape stage
+ * whenever native screen.orientation.lock('landscape') is unavailable (e.g. iOS Safari)
+ * or the handheld remains vertically oriented.
+ */
+const isCssLandscapeRotated = computed(
+  () =>
+    isExpanded.value &&
+    isMobileViewport.value &&
+    viewportHeight.value > viewportWidth.value,
+);
+
+const isCompactLandscape = computed(
+  () =>
+    isExpanded.value &&
+    (isCssLandscapeRotated.value || (isMobileViewport.value && viewportHeight.value <= 540)),
+);
+
+const expandedFrameStyle = computed<Record<string, string> | undefined>(() => {
+  if (!isExpanded.value) return undefined;
+  if (isCssLandscapeRotated.value) {
+    return {
+      width: `${viewportHeight.value}px`,
+      height: `${viewportWidth.value}px`,
+    };
+  }
+  return {
+    width: `${viewportWidth.value}px`,
+    height: `${viewportHeight.value}px`,
+  };
+});
+
+function detectMobileDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  return Boolean(window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 860);
+  const coarse = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const touchUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const minDim = Math.min(window.innerWidth, window.innerHeight);
+  return coarse || touchUa || minDim <= 820;
+}
+
+function syncViewportMetrics(): void {
+  if (typeof window === 'undefined') return;
+  const vv = window.visualViewport;
+  viewportWidth.value = Math.round(vv ? vv.width : window.innerWidth);
+  viewportHeight.value = Math.round(vv ? vv.height : window.innerHeight);
+  isMobileViewport.value = detectMobileDevice();
+}
+
+function setPageScrollLocked(locked: boolean): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.toggle('hv-scroll-locked', locked);
+  document.body.classList.toggle('hv-scroll-locked', locked);
+}
+
+function scheduleCanvasResize(): void {
+  void nextTick(() => {
+    window.requestAnimationFrame(() => {
+      worldManager?.forceResize();
+    });
+  });
 }
 
 async function mountWorld(): Promise<void> {
@@ -203,8 +265,79 @@ function closeSettingsModal(): void {
   worldManager?.setPaused(false);
 }
 
-function toggleExpand(): void {
-  isExpanded.value = !isExpanded.value;
+async function toggleExpand(): Promise<void> {
+  if (isExpanded.value) {
+    await exitExpandedMode();
+    return;
+  }
+
+  syncViewportMetrics();
+  isExpanded.value = true;
+  setPageScrollLocked(true);
+
+  // On mobile devices, attempt native fullscreen + landscape orientation lock (Android Chrome/Edge/Firefox).
+  // On iOS Safari or devices where lock() is unsupported, isCssLandscapeRotated automatically renders a true horizontal layout.
+  if (isMobileViewport.value && worldFrameRef.value) {
+    showTouchControls.value = true;
+    try {
+      if (typeof worldFrameRef.value.requestFullscreen === 'function') {
+        await worldFrameRef.value.requestFullscreen();
+        enteredNativeFullscreen = true;
+      }
+    } catch {
+      enteredNativeFullscreen = false;
+    }
+
+    try {
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (mode: string) => Promise<void>;
+      };
+      if (typeof orientation?.lock === 'function') {
+        await orientation.lock('landscape');
+      }
+    } catch {
+      // Expected on iOS Safari & portrait simulators — CSS landscape stage takes over seamlessly
+    }
+  }
+
+  syncViewportMetrics();
+  scheduleCanvasResize();
+}
+
+async function exitExpandedMode(): Promise<void> {
+  isExpanded.value = false;
+  setPageScrollLocked(false);
+
+  try {
+    const orientation = screen.orientation as ScreenOrientation & { unlock?: () => void };
+    orientation?.unlock?.();
+  } catch {
+    // Ignore unsupported unlock
+  }
+
+  if (
+    enteredNativeFullscreen &&
+    typeof document !== 'undefined' &&
+    document.fullscreenElement === worldFrameRef.value
+  ) {
+    try {
+      await document.exitFullscreen();
+    } catch {
+      // Ignore fullscreen exit rejection
+    }
+  }
+  enteredNativeFullscreen = false;
+  syncViewportMetrics();
+  scheduleCanvasResize();
+}
+
+function onFullscreenChange(): void {
+  if (enteredNativeFullscreen && !document.fullscreenElement && isExpanded.value) {
+    enteredNativeFullscreen = false;
+    void exitExpandedMode();
+  }
+  syncViewportMetrics();
+  scheduleCanvasResize();
 }
 
 function onWorldPointerEnter(ev: PointerEvent): void {
@@ -356,12 +489,40 @@ watch(
   },
 );
 
+watch(
+  isCssLandscapeRotated,
+  (rotated) => {
+    worldManager?.setCanvasRotated90(rotated);
+    scheduleCanvasResize();
+  },
+  { immediate: true },
+);
+
+watch(isExpanded, () => {
+  scheduleCanvasResize();
+});
+
 onMounted(() => {
-  showTouchControls.value = detectDefaultTouchMode();
+  syncViewportMetrics();
+  showTouchControls.value = isMobileViewport.value;
+  window.addEventListener('resize', syncViewportMetrics);
+  window.addEventListener('orientationchange', syncViewportMetrics);
+  window.visualViewport?.addEventListener('resize', syncViewportMetrics);
+  document.addEventListener('fullscreenchange', onFullscreenChange);
   void mountWorld();
 });
 
 onBeforeUnmount(() => {
+  setPageScrollLocked(false);
+  window.removeEventListener('resize', syncViewportMetrics);
+  window.removeEventListener('orientationchange', syncViewportMetrics);
+  window.visualViewport?.removeEventListener('resize', syncViewportMetrics);
+  document.removeEventListener('fullscreenchange', onFullscreenChange);
+  try {
+    (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.();
+  } catch {
+    // Ignore
+  }
   if (worldManager) {
     const manager = worldManager;
     worldManager = null;
@@ -371,9 +532,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <Teleport to="body">
+    <div v-if="isExpanded" class="hv-fullscreen-shield" aria-hidden="true" />
+  </Teleport>
+
   <div
+    ref="worldFrameRef"
     class="hv-world-frame"
-    :class="{ 'hv-world-frame--expanded': isExpanded }"
+    :class="{
+      'hv-world-frame--expanded': isExpanded,
+      'hv-world-frame--mobile-landscape': isCssLandscapeRotated,
+      'hv-world-frame--compact-landscape': isCompactLandscape,
+    }"
+    :style="expandedFrameStyle"
     role="region"
     aria-label="HolidayVerse 2026 Explorable 3D Christmas Village"
     @pointerenter="onWorldPointerEnter"
@@ -510,6 +681,7 @@ onBeforeUnmount(() => {
       "
       :prompt="activePrompt"
       :elevated-for-touch="showTouchControls"
+      :compact-landscape="isCompactLandscape"
       @activate="onTriggerInteract"
     />
 
@@ -525,6 +697,8 @@ onBeforeUnmount(() => {
       "
       :has-active-prompt="Boolean(activePrompt)"
       :prompt-action-hint="activePrompt?.actionHint"
+      :rotated90="isCssLandscapeRotated"
+      :compact-landscape="isCompactLandscape"
       @joystick-move="onJoystickMove"
       @look-delta="onTouchLookDelta"
       @interact="onTriggerInteract"
@@ -795,15 +969,6 @@ onBeforeUnmount(() => {
   background: var(--hv-bg-emerald-deep);
   box-shadow: var(--hv-shadow-elevated);
   border: 1px solid var(--hv-border-on-dark);
-}
-
-.hv-world-frame--expanded {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  height: 100dvh;
-  border-radius: 0;
-  border: none;
 }
 
 .hv-canvas-host {
@@ -1360,5 +1525,85 @@ onBeforeUnmount(() => {
   .hv-controls-legend dd {
     text-align: left;
   }
+}
+
+/* Fullscreen & Mobile Auto-Landscape overrides (placed last with higher specificity so mobile portrait rules never clip height) */
+.hv-world-frame.hv-world-frame--expanded {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto;
+  bottom: auto;
+  z-index: 1200;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  touch-action: none;
+}
+
+.hv-world-frame.hv-world-frame--mobile-landscape {
+  top: 50%;
+  left: 50%;
+  width: 100dvh;
+  height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
+.hv-world-frame--compact-landscape .hv-hud-top-stack {
+  top: 0.7rem;
+  left: max(0.85rem, env(safe-area-inset-top));
+  right: max(0.85rem, env(safe-area-inset-bottom));
+}
+
+.hv-world-frame--compact-landscape .hv-hud-title-pill {
+  display: none;
+}
+
+.hv-world-frame--compact-landscape .hv-hud-top {
+  justify-content: flex-end;
+}
+
+.hv-world-frame--compact-landscape .hv-hud-btn {
+  min-height: 36px;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.76rem;
+}
+
+.hv-world-frame--compact-landscape .hv-hud-btn--icon {
+  width: 36px;
+  padding: 0;
+}
+
+.hv-world-frame--compact-landscape .hv-hud-bottom-wrap {
+  left: max(0.85rem, env(safe-area-inset-top));
+  right: max(0.85rem, env(safe-area-inset-bottom));
+  bottom: 0.6rem;
+}
+
+.hv-world-frame--compact-landscape .hv-landmark-chip {
+  min-height: 32px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.74rem;
+}
+
+.hv-world-frame--compact-landscape .hv-seated-pill {
+  bottom: 3.4rem;
+  padding: 0.35rem 0.55rem 0.35rem 0.9rem;
+  font-size: 0.74rem;
+}
+</style>
+
+<style>
+.hv-fullscreen-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 1190;
+  background: var(--hv-bg-emerald-deep);
+  touch-action: none;
 }
 </style>
