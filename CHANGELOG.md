@@ -2,6 +2,18 @@
 
 All notable changes to **HolidayVerse 2026** are documented in this file.
 
+## [Unreleased] — Phase 2: 3D World and Environment (2026-12-24)
+
+### Added
+- Centralized Three.js engine core: `WorldManager.ts` (single `WebGLRenderer`, single clamped-delta RAF loop, visibility pause, WebGL context-loss recovery, 1 Hz telemetry), `SceneManager.ts`, `AssetManager.ts` (self-hosted Draco, Meshopt, KTX2), `ResourceTracker.ts`, and `qualityPresets.ts` (`Low` / `Medium` / `High`).
+- Modular atmosphere & audio: `EnvironmentManager.ts` (deep pine-emerald twilight sky shader, starfield, exponential fog, key/hemi/plaza lights, preset-bounded instanced snowfall) and strictly opt-in `AudioManager.ts` (procedural winter breeze & gentle chimes, silent until enabled).
+- Christmas Village central plaza (`VillagePlazaScene.ts`) and shared spatial topology (`villageTopology.ts`) featuring the central Christmas tree with rotating vermilion asterisk topper, all 8 destination landmark exteriors, radial paths, signposts, 72 instanced perimeter pines, 24 instanced lanterns, 56 instanced fence posts, and 12 simplified collision proxies for Phase 3 Rapier physics.
+- Live 3D viewport (`VillageWorldViewport.vue`) with translucent deep-emerald HUD controls, live quality switching, telemetry overlay, and accessible 2D village map fallback (`Fallback2DVillageView.vue`).
+- Phase 2 unit tests (`resourceTracker.spec.ts`, `qualityPresets.spec.ts`, `sceneManager.spec.ts`, `audioManager.spec.ts`, `villageTopology.spec.ts`) and required docs (`WORLD_DESIGN_SPECIFICATION.md`, `3D_ENGINEERING_GUIDE.md`).
+
+### Changed
+- Updated `christmas-village` destination status in `WorldConfigService` to `preview` (scenic 3D plaza live; third-person walking and interactions arrive in Phase 3).
+
 ## [Unreleased] — Phase 1: Foundation and Architecture (2026-12-24)
 
 ### Added

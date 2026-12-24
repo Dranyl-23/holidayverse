@@ -19,7 +19,7 @@ final class WorldConfigService
                 'id' => 'christmas-village',
                 'name' => 'Christmas Village',
                 'tagline' => 'The snow-lit central plaza, glowing Christmas tree, and lantern paths.',
-                'status' => 'coming_soon',
+                'status' => 'preview',
                 'enabled' => true,
             ],
             [

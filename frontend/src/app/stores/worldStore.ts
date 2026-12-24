@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import {
   QualityPresetSchema,
+  type DestinationId,
   type HealthStatus,
   type QualityPreset,
   type WorldConfig,
@@ -51,13 +52,15 @@ export const useWorldStore = defineStore('world', () => {
   // Audio is strictly opt-in and never autoplays on initial page load
   const audioEnabled = ref<boolean>(false);
   const reducedMotion = ref<boolean>(false);
+  const prefer2DFallback = ref<boolean>(false);
+  const focusedLandmark = ref<DestinationId>('christmas-village');
 
   const config = ref<WorldConfig | null>(null);
   const health = ref<HealthStatus | null>(null);
   const loading = ref<boolean>(false);
   const errorMessage = ref<string | null>(null);
 
-  const isFallback2DMode = computed(() => !webgl.value.supported);
+  const isFallback2DMode = computed(() => !webgl.value.supported || prefer2DFallback.value);
 
   function initializePreferences(): void {
     const report = probeWebGLCapabilities();
@@ -99,6 +102,14 @@ export const useWorldStore = defineStore('world', () => {
     }
   }
 
+  function setPrefer2DFallback(enabled: boolean): void {
+    prefer2DFallback.value = enabled;
+  }
+
+  function setFocusedLandmark(id: DestinationId): void {
+    focusedLandmark.value = id;
+  }
+
   async function loadWorldBootstrap(signal?: AbortSignal): Promise<void> {
     loading.value = true;
     errorMessage.value = null;
@@ -126,6 +137,8 @@ export const useWorldStore = defineStore('world', () => {
     qualityPreset,
     audioEnabled,
     reducedMotion,
+    prefer2DFallback,
+    focusedLandmark,
     config,
     health,
     loading,
@@ -135,6 +148,8 @@ export const useWorldStore = defineStore('world', () => {
     setQualityPreset,
     setAudioEnabled,
     setReducedMotion,
+    setPrefer2DFallback,
+    setFocusedLandmark,
     loadWorldBootstrap,
   };
 });

@@ -3,7 +3,6 @@ import { onMounted, ref } from 'vue';
 import {
   ArrowRight,
   Check,
-  Compass,
   Flame,
   Gift,
   HeartHandshake,
@@ -20,6 +19,8 @@ import {
 } from '@lucide/vue';
 import { QUALITY_PRESETS, type DestinationId, type QualityPreset } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
+import VillageWorldViewport from '@/components/VillageWorldViewport.vue';
+import Fallback2DVillageView from '@/features/fallback2d/Fallback2DVillageView.vue';
 
 const worldStore = useWorldStore();
 const abortController = ref<AbortController | null>(null);
@@ -57,6 +58,12 @@ function onSelectQuality(preset: QualityPreset): void {
   worldStore.setQualityPreset(preset);
 }
 
+function focusDestinationInWorld(id: DestinationId): void {
+  worldStore.setFocusedLandmark(id);
+  const el = document.getElementById('village-world');
+  el?.scrollIntoView({ behavior: worldStore.reducedMotion ? 'auto' : 'smooth', block: 'center' });
+}
+
 onMounted(() => {
   worldStore.initializePreferences();
   void reloadConfig();
@@ -74,16 +81,16 @@ onMounted(() => {
         </a>
 
         <div class="hv-nav-links">
+          <a href="#village-world">3D Village</a>
           <a href="#readiness">Readiness</a>
           <a href="#destinations">Destinations</a>
           <a href="#letters">Letter House</a>
-          <a href="#comfort">Settings</a>
         </div>
 
         <div class="hv-nav-actions">
           <span class="hv-nav-tag">2026 EDITION</span>
-          <a href="#destinations" class="hv-pill-btn hv-pill-btn--primary">
-            <span>Explore Village</span>
+          <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary">
+            <span>Enter 3D Village</span>
           </a>
         </div>
       </nav>
@@ -95,7 +102,7 @@ onMounted(() => {
         <div class="hv-hero-copy">
           <span class="hv-eyebrow">
             <Sparkles :size="14" aria-hidden="true" />
-            <span>Phase 1 Foundation · Public 3D World</span>
+            <span>Phase 2 Live 3D Village · Public World</span>
           </span>
 
           <h1 id="hero-heading" class="hv-hero-title">
@@ -110,8 +117,8 @@ onMounted(() => {
           </p>
 
           <div class="hv-hero-ctas">
-            <a href="#readiness" class="hv-pill-btn hv-pill-btn--primary">
-              <span>Inspect World Readiness</span>
+            <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary">
+              <span>Explore 3D Christmas Village</span>
               <ArrowRight :size="16" aria-hidden="true" />
             </a>
             <a href="#destinations" class="hv-pill-btn hv-pill-btn--outline">
@@ -178,27 +185,28 @@ onMounted(() => {
             </svg>
             <div class="hv-glass-card-float">
               <span class="hv-float-dot" />
-              <span>Phase 2 Three.js + Rapier 3D Village Ready</span>
+              <span>Live Three.js Christmas Village Online</span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Accessible 2D fallback notice when WebGL is unavailable -->
-      <section
-        v-if="worldStore.isFallback2DMode"
-        class="hv-fallback-banner"
-        role="status"
-        aria-live="polite"
-      >
-        <span class="hv-icon-chip hv-icon-chip--sm">
-          <Compass :size="16" aria-hidden="true" />
-        </span>
-        <div>
-          <strong>2D Accessible Mode Ready:</strong>
-          WebGL is currently unavailable ({{ worldStore.webgl.reason ?? 'no context' }}).
-          HolidayVerse will automatically provide the accessible 2D village experience.
-        </div>
+      <!-- Live 3D Christmas Village World Viewport (or Accessible 2D Village Fallback) -->
+      <section id="village-world" class="hv-world-section" aria-label="Interactive Christmas Village">
+        <Fallback2DVillageView
+          v-if="worldStore.isFallback2DMode"
+          :selected-landmark="worldStore.focusedLandmark"
+          :webgl-supported="worldStore.webgl.supported"
+          :reason="worldStore.webgl.reason"
+          @select-landmark="worldStore.setFocusedLandmark"
+          @open-3d-world="worldStore.setPrefer2DFallback(false)"
+        />
+        <VillageWorldViewport
+          v-else
+          :focused-landmark="worldStore.focusedLandmark"
+          @select-landmark="worldStore.setFocusedLandmark"
+          @open-2d-map="worldStore.setPrefer2DFallback(true)"
+        />
       </section>
 
       <!-- Full-bleed Rounded Deep Emerald Feature Block (Alternating Rhythm) -->
@@ -377,9 +385,18 @@ onMounted(() => {
                 <p class="hv-row-tagline">{{ dest.tagline }}</p>
               </div>
             </div>
-            <span class="hv-status-pill" :class="`hv-status-pill--${dest.status}`">
-              {{ dest.status.replace('_', ' ') }}
-            </span>
+            <div class="hv-row-actions">
+              <button
+                type="button"
+                class="hv-focus-link"
+                @click="focusDestinationInWorld(dest.id)"
+              >
+                View in Village
+              </button>
+              <span class="hv-status-pill" :class="`hv-status-pill--${dest.status}`">
+                {{ dest.status.replace('_', ' ') }}
+              </span>
+            </div>
           </li>
         </ul>
 
@@ -1046,6 +1063,29 @@ onMounted(() => {
 .hv-row-tagline {
   font-size: var(--hv-text-sm);
   color: var(--hv-ink-secondary);
+}
+
+.hv-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--hv-space-3);
+  flex-shrink: 0;
+}
+
+.hv-focus-link {
+  min-height: 36px;
+  padding: 0.3rem 0.9rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid var(--hv-brand-green);
+  background: transparent;
+  color: var(--hv-brand-green);
+  font-size: var(--hv-text-xs);
+  font-weight: 600;
+}
+
+.hv-focus-link:hover {
+  background: var(--hv-brand-green);
+  color: var(--hv-ink-on-brand);
 }
 
 .hv-status-pill {
