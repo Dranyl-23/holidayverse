@@ -46,7 +46,6 @@ function formatFriendlyManilaTime(iso: string): string {
 }
 
 function formatStatusLabel(status: string): string {
-  if (status === 'available') return 'Open Now';
   if (status === 'preview') return 'Preview';
   return 'Coming Soon';
 }
@@ -362,7 +361,11 @@ onMounted(() => {
               >
                 View in Village
               </button>
-              <span class="hv-status-pill" :class="`hv-status-pill--${dest.status}`">
+              <span
+                v-if="dest.status !== 'available'"
+                class="hv-status-pill"
+                :class="`hv-status-pill--${dest.status}`"
+              >
                 {{ formatStatusLabel(dest.status) }}
               </span>
             </div>
