@@ -1,11 +1,27 @@
 import * as THREE from 'three';
-import gsap from 'gsap';
-import type { DestinationId, QualityPreset } from '@/contracts';
+import type {
+  ActiveInteractionPrompt,
+  DestinationId,
+  QualityPreset,
+  Vector3Like,
+} from '@/contracts';
+import { InputManager } from '@/world/controls/InputManager';
 import { AudioManager } from '@/world/environment/AudioManager';
 import { EnvironmentManager } from '@/world/environment/EnvironmentManager';
+import { InteractionManager } from '@/world/interaction/InteractionManager';
+import { PhysicsManager } from '@/world/physics/PhysicsManager';
+import { PlayerController } from '@/world/player/PlayerController';
+import {
+  createVillageInteractables,
+  type ActiveInspectionCard,
+} from '@/world/scenes/villageInteractables';
 import { VillagePlazaScene } from '@/world/scenes/VillagePlazaScene';
-import { getLandmarkById } from '@/world/scenes/villageTopology';
+import {
+  VILLAGE_COLLIDER_PROXIES,
+  getLandmarkById,
+} from '@/world/scenes/villageTopology';
 import { AssetManager } from './AssetManager';
+import { CameraManager } from './CameraManager';
 import { clampFrameDelta, getQualityConfig } from './qualityPresets';
 import { ResourceTracker } from './ResourceTracker';
 import { SceneManager } from './SceneManager';
@@ -18,12 +34,18 @@ export interface WorldTelemetry {
   readonly textures: number;
   readonly paused: boolean;
   readonly activeScene: DestinationId | null;
+  readonly playerX: number;
+  readonly playerZ: number;
 }
 
 export interface WorldManagerCallbacks {
   onLoadingProgress?: (pct: number, sceneId: DestinationId) => void;
   onReady?: () => void;
   onTelemetry?: (telemetry: WorldTelemetry) => void;
+  onPromptChanged?: (prompt: ActiveInteractionPrompt | null) => void;
+  onInspectionCardChanged?: (card: ActiveInspectionCard | null) => void;
+  onPauseRequested?: () => void;
+  onInteractionError?: (message: string) => void;
   onContextLost?: (lost: boolean) => void;
   onError?: (message: string) => void;
 }
@@ -36,9 +58,12 @@ export interface WorldManagerOptions {
   readonly callbacks?: WorldManagerCallbacks;
 }
 
+const DEFAULT_SPAWN: Vector3Like = { x: 0, y: 0, z: 12.5 };
+
 /**
  * Single authoritative owner of Three.js WebGLRenderer, PerspectiveCamera,
- * controlled RAF render loop, visibility pause, and centralized world managers.
+ * controlled RAF render loop, Rapier PhysicsManager, PlayerController,
+ * CameraManager, InteractionManager, and EnvironmentManager.
  * Never wrap instances of this class inside Vue reactive() or deep ref().
  */
 export class WorldManager {
@@ -53,11 +78,15 @@ export class WorldManager {
   private readonly environmentManager: EnvironmentManager;
   private readonly sceneManager: SceneManager;
   private readonly audioManager: AudioManager;
+  private readonly inputManager: InputManager;
+  private readonly physicsManager: PhysicsManager;
+  private readonly playerController: PlayerController;
+  private readonly cameraManager: CameraManager;
+  private readonly interactionManager: InteractionManager;
 
   private qualityPreset: QualityPreset;
   private reducedMotion: boolean;
 
-  // Controlled single RAF loop state
   private rafId: number | null = null;
   private lastFrameMs = 0;
   private elapsedSeconds = 0;
@@ -66,18 +95,9 @@ export class WorldManager {
   private isContextLost = false;
   private isDisposed = false;
 
-  // 1 Hz telemetry accumulator (keeps Vue HUD completely decoupled from 60 Hz renders)
   private frameCounter = 0;
   private telemetryElapsed = 0;
-
-  // Phase 2 overview camera rig (replaced/extended by Phase 3 PlayerController + CameraManager)
-  private readonly cameraTarget = new THREE.Vector3(0, 3.2, 0);
-  private readonly desiredCameraPos = new THREE.Vector3(14, 10.5, 18);
-  private orbitYawOffset = 0;
-  private isDragging = false;
-  private lastPointerX = 0;
-  private activeCameraTween: gsap.core.Tween | null = null;
-  private activeTargetTween: gsap.core.Tween | null = null;
+  private activeDismissHandler: (() => void) | null = null;
   private focusedLandmark: DestinationId = 'christmas-village';
 
   constructor(options: WorldManagerOptions) {
@@ -105,14 +125,12 @@ export class WorldManager {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.touchAction = 'pan-y';
+    this.renderer.domElement.style.touchAction = 'none';
     this.renderer.domElement.setAttribute('aria-label', 'HolidayVerse 2026 3D Christmas Village');
     this.container.appendChild(this.renderer.domElement);
 
     this.threeScene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(48, width / height, 0.25, cfg.farClip);
-    this.camera.position.copy(this.desiredCameraPos);
-    this.camera.lookAt(this.cameraTarget);
 
     this.assetManager = new AssetManager();
     this.assetManager.attachRenderer(this.renderer);
@@ -124,6 +142,27 @@ export class WorldManager {
     );
 
     this.audioManager = new AudioManager();
+
+    this.inputManager = new InputManager();
+    this.inputManager.attach(this.renderer.domElement);
+
+    this.physicsManager = new PhysicsManager();
+    this.playerController = new PlayerController(this.physicsManager);
+    this.threeScene.add(this.playerController.avatar.root);
+
+    this.cameraManager = new CameraManager(this.camera, this.physicsManager, this.reducedMotion);
+
+    this.interactionManager = new InteractionManager({
+      onPromptChanged: (prompt) => this.callbacks.onPromptChanged?.(prompt),
+      onLockChanged: (locked) => {
+        this.inputManager.setLocked(locked || this.isPaused);
+        this.playerController.setLocked(locked || this.isPaused);
+      },
+      onError: (message) => {
+        this.callbacks.onInteractionError?.(message);
+        void this.cameraManager.restoreFollow(this.playerController.getPosition());
+      },
+    });
 
     this.sceneManager = new SceneManager(
       this.threeScene,
@@ -139,7 +178,6 @@ export class WorldManager {
 
     this.bindLifecycleEvents();
 
-    // Respect opt-in audio strictly: only activate if user explicitly opted in earlier
     if (options.audioEnabled) {
       void this.audioManager.setEnabled(true);
     }
@@ -149,8 +187,24 @@ export class WorldManager {
     if (this.isDisposed) return;
 
     try {
+      this.callbacks.onLoadingProgress?.(10, 'christmas-village');
+      await this.physicsManager.init({
+        x: DEFAULT_SPAWN.x,
+        y: DEFAULT_SPAWN.y + 0.9,
+        z: DEFAULT_SPAWN.z,
+      });
+
+      if (this.isDisposed) return;
+
+      this.physicsManager.setStaticProxies(VILLAGE_COLLIDER_PROXIES);
       await this.sceneManager.loadScene('christmas-village');
-      this.focusLandmark('christmas-village', true);
+
+      if (this.isDisposed) return;
+
+      this.registerVillageInteractables();
+      this.playerController.teleport(DEFAULT_SPAWN, Math.PI);
+      this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.28);
+
       this.startLoop();
       this.callbacks.onReady?.();
     } catch (err) {
@@ -181,6 +235,7 @@ export class WorldManager {
     this.reducedMotion = reduced;
     this.environmentManager.setReducedMotion(reduced);
     this.sceneManager.setReducedMotion(reduced);
+    this.cameraManager.setReducedMotion(reduced);
   }
 
   async setAudioEnabled(enabled: boolean): Promise<void> {
@@ -190,64 +245,85 @@ export class WorldManager {
 
   setPaused(paused: boolean): void {
     this.isPaused = paused;
+    const shouldLock = paused || this.interactionManager.isInteractionActive();
+    this.inputManager.setLocked(shouldLock);
+    this.playerController.setLocked(shouldLock);
+
     if (!paused && !this.isDocumentHidden && !this.isContextLost && !this.isDisposed) {
       this.lastFrameMs = performance.now();
     }
     this.emitTelemetrySnapshot(0);
   }
 
-  focusLandmark(id: DestinationId, immediate = false): void {
-    if (this.isDisposed) return;
-    this.focusedLandmark = id;
-    const spec = getLandmarkById(id);
+  // Mobile & accessible UI input hooks
+  setVirtualJoystick(x: number, y: number): void {
+    this.inputManager.setVirtualJoystick(x, y);
+  }
 
-    const nextTarget = {
-      x: spec.position.x,
-      y: spec.position.y + (id === 'christmas-village' ? 3.5 : 2.6),
-      z: spec.position.z,
-    };
+  addTouchLookDelta(dx: number, dy: number): void {
+    this.inputManager.addTouchLookDelta(dx, dy);
+  }
 
-    const nextPos = {
-      x: spec.position.x + spec.cameraFocusOffset.x,
-      y: spec.position.y + spec.cameraFocusOffset.y,
-      z: spec.position.z + spec.cameraFocusOffset.z,
-    };
+  triggerInteract(): void {
+    this.inputManager.triggerInteract();
+  }
 
-    this.killCameraTweens();
-    this.orbitYawOffset = 0;
+  triggerJump(): void {
+    this.inputManager.triggerJump();
+  }
 
-    if (immediate || this.reducedMotion) {
-      this.desiredCameraPos.set(nextPos.x, nextPos.y, nextPos.z);
-      this.cameraTarget.set(nextTarget.x, nextTarget.y, nextTarget.z);
-      this.camera.position.copy(this.desiredCameraPos);
-      this.camera.lookAt(this.cameraTarget);
-      return;
+  dismissActiveInteraction(): void {
+    if (this.activeDismissHandler) {
+      const fn = this.activeDismissHandler;
+      this.activeDismissHandler = null;
+      fn();
+    } else if (this.interactionManager.isInteractionActive()) {
+      this.interactionManager.cancelActive();
     }
-
-    this.activeCameraTween = gsap.to(this.desiredCameraPos, {
-      x: nextPos.x,
-      y: nextPos.y,
-      z: nextPos.z,
-      duration: 1.15,
-      ease: 'power2.out',
-    });
-
-    this.activeTargetTween = gsap.to(this.cameraTarget, {
-      x: nextTarget.x,
-      y: nextTarget.y,
-      z: nextTarget.z,
-      duration: 1.15,
-      ease: 'power2.out',
-    });
   }
 
   /**
-   * Unloads and remounts the active scene cleanly — useful for verifying
-   * zero geometry/texture memory growth across transitions.
+   * Moves the winter traveler cleanly to a landmark entrance facing the landmark
+   * so visitors can walk manually OR quick-travel across the village.
    */
+  travelToLandmark(id: DestinationId): void {
+    if (this.isDisposed) return;
+    this.focusedLandmark = id;
+
+    if (this.interactionManager.isInteractionActive()) {
+      this.dismissActiveInteraction();
+    }
+
+    const spec = getLandmarkById(id);
+    const spawn =
+      id === 'christmas-village'
+        ? DEFAULT_SPAWN
+        : {
+            x: spec.entrancePosition.x,
+            y: 0,
+            z: spec.entrancePosition.z,
+          };
+
+    const dx = spec.position.x - spawn.x;
+    const dz = spec.position.z - spawn.z;
+    const faceYaw = Math.atan2(dx, dz);
+    // Camera sits behind the player looking toward the landmark
+    const camYaw = Math.atan2(-dx, -dz);
+
+    this.playerController.teleport(spawn, faceYaw);
+    this.cameraManager.snapFollowTo(this.playerController.getPosition(), camYaw, 0.28);
+    this.interactionManager.update(
+      this.playerController.getPosition(),
+      this.playerController.getForwardDirection(),
+    );
+  }
+
   async reloadActiveScene(): Promise<{ geometries: number; textures: number }> {
     const activeId = this.sceneManager.getActiveSceneId() ?? 'christmas-village';
+    this.interactionManager.clearAll();
     await this.sceneManager.loadScene(activeId);
+    this.physicsManager.setStaticProxies(VILLAGE_COLLIDER_PROXIES);
+    this.registerVillageInteractables();
     this.renderer.render(this.threeScene, this.camera);
     const snapshot = this.getMemorySnapshot();
     this.emitTelemetrySnapshot(0);
@@ -270,10 +346,15 @@ export class WorldManager {
     this.isDisposed = true;
 
     this.stopLoop();
-    this.killCameraTweens();
+    this.interactionManager.clearAll();
+    this.cameraManager.dispose();
+    this.inputManager.dispose();
     this.tracker.disposeAll();
 
     await this.sceneManager.dispose();
+    this.threeScene.remove(this.playerController.avatar.root);
+    this.playerController.dispose();
+    this.physicsManager.dispose();
     this.environmentManager.dispose();
     this.assetManager.dispose();
     this.audioManager.dispose();
@@ -282,6 +363,23 @@ export class WorldManager {
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }
+  }
+
+  private registerVillageInteractables(): void {
+    const items = createVillageInteractables({
+      focusCamera: (pose) => this.cameraManager.transitionTo(pose, 0.85),
+      restoreCamera: () =>
+        this.cameraManager.restoreFollow(this.playerController.getPosition(), 0.6),
+      openInspectionCard: (card, onDismiss) => {
+        this.activeDismissHandler = onDismiss;
+        this.callbacks.onInspectionCardChanged?.(card);
+      },
+      closeInspectionCard: () => {
+        this.activeDismissHandler = null;
+        this.callbacks.onInspectionCardChanged?.(null);
+      },
+    });
+    this.interactionManager.registerMany(items);
   }
 
   private bindLifecycleEvents(): void {
@@ -311,27 +409,6 @@ export class WorldManager {
     this.tracker.trackEventListener(canvas, 'webglcontextlost', handleContextLost);
     this.tracker.trackEventListener(canvas, 'webglcontextrestored', handleContextRestored);
 
-    // Gentle horizontal drag preview orbit around active landmark (non-blocking for vertical scroll)
-    const onPointerDown = (ev: PointerEvent) => {
-      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-      this.isDragging = true;
-      this.lastPointerX = ev.clientX;
-    };
-    const onPointerMove = (ev: PointerEvent) => {
-      if (!this.isDragging) return;
-      const dx = ev.clientX - this.lastPointerX;
-      this.lastPointerX = ev.clientX;
-      this.orbitYawOffset -= dx * 0.0045;
-    };
-    const onPointerUp = () => {
-      this.isDragging = false;
-    };
-
-    this.tracker.trackEventListener(canvas, 'pointerdown', onPointerDown as EventListener);
-    this.tracker.trackEventListener(window, 'pointermove', onPointerMove as EventListener);
-    this.tracker.trackEventListener(window, 'pointerup', onPointerUp);
-    this.tracker.trackEventListener(window, 'blur', onPointerUp);
-
     const resizeObserver = new ResizeObserver(() => {
       this.handleResize();
     });
@@ -356,7 +433,7 @@ export class WorldManager {
       if (this.isDisposed) return;
       this.rafId = window.requestAnimationFrame(tick);
 
-      if (this.isPaused || this.isDocumentHidden || this.isContextLost) {
+      if (this.isDocumentHidden || this.isContextLost) {
         this.lastFrameMs = nowMs;
         return;
       }
@@ -364,19 +441,54 @@ export class WorldManager {
       const rawDt = (nowMs - this.lastFrameMs) / 1000;
       this.lastFrameMs = nowMs;
       const dt = clampFrameDelta(rawDt);
+
+      // 1. Sample normalized desktop + mobile input
+      const input = this.inputManager.sampleFrame();
+
+      // Handle Escape cleanly: cancel active interaction first, otherwise toggle pause/help
+      if (input.pausePressed) {
+        if (this.interactionManager.isInteractionActive()) {
+          this.dismissActiveInteraction();
+        } else {
+          this.callbacks.onPauseRequested?.();
+        }
+      }
+
+      if (this.isPaused) {
+        return;
+      }
+
       this.elapsedSeconds += dt;
 
-      // 1. Update overview camera orbit smoothly
-      this.updateCameraPose(dt);
+      // 2. Fixed-timestep Rapier 3D physics & frame-rate-independent character movement
+      let jumpConsumed = false;
+      this.physicsManager.advanceFixed(dt, (fixedDt) => {
+        const stepInput = jumpConsumed ? { ...input, jumpPressed: false } : input;
+        jumpConsumed = true;
+        this.playerController.fixedUpdate(fixedDt, stepInput, this.cameraManager.getYaw());
+      });
 
-      // 2. Update atmosphere, snow, lighting & active destination scene
+      // 3. Synchronize avatar transform & procedural animation
+      this.playerController.syncVisuals(dt, this.reducedMotion);
+
+      // 4. Update collision-aware third-person camera
+      const playerPos = this.playerController.getPosition();
+      this.cameraManager.updateFollow(dt, playerPos, input);
+
+      // 5. Evaluate proximity interactions with hysteresis & trigger activation
+      this.interactionManager.update(playerPos, this.playerController.getForwardDirection());
+      if (input.interactPressed && !this.interactionManager.isInteractionActive()) {
+        void this.interactionManager.activateCandidate(nowMs);
+      }
+
+      // 6. Update environment & active destination scene
       this.environmentManager.update(dt, this.elapsedSeconds);
       this.sceneManager.update(dt, this.elapsedSeconds);
 
-      // 3. Render frame
+      // 7. Render single frame
       this.renderer.render(this.threeScene, this.camera);
 
-      // 4. Sample telemetry at 1 Hz
+      // 8. Sample telemetry at 1 Hz
       this.frameCounter += 1;
       this.telemetryElapsed += rawDt;
       if (this.telemetryElapsed >= 1.0) {
@@ -397,26 +509,8 @@ export class WorldManager {
     }
   }
 
-  private updateCameraPose(dt: number): void {
-    // Slow scenic drift when not dragging and reduced motion is off
-    if (!this.isDragging && !this.reducedMotion) {
-      this.orbitYawOffset += dt * 0.055;
-    }
-
-    const offsetX = this.desiredCameraPos.x - this.cameraTarget.x;
-    const offsetZ = this.desiredCameraPos.z - this.cameraTarget.z;
-    const cos = Math.cos(this.orbitYawOffset);
-    const sin = Math.sin(this.orbitYawOffset);
-
-    this.camera.position.set(
-      this.cameraTarget.x + offsetX * cos - offsetZ * sin,
-      this.desiredCameraPos.y,
-      this.cameraTarget.z + offsetX * sin + offsetZ * cos,
-    );
-    this.camera.lookAt(this.cameraTarget);
-  }
-
   private emitTelemetrySnapshot(fps: number): void {
+    const pos = this.playerController.getPosition();
     this.callbacks.onTelemetry?.({
       fps,
       drawCalls: this.renderer.info.render.calls,
@@ -425,13 +519,8 @@ export class WorldManager {
       textures: this.renderer.info.memory.textures,
       paused: this.isPaused || this.isDocumentHidden,
       activeScene: this.sceneManager.getActiveSceneId(),
+      playerX: Math.round(pos.x * 10) / 10,
+      playerZ: Math.round(pos.z * 10) / 10,
     });
-  }
-
-  private killCameraTweens(): void {
-    this.activeCameraTween?.kill();
-    this.activeTargetTween?.kill();
-    this.activeCameraTween = null;
-    this.activeTargetTween = null;
   }
 }

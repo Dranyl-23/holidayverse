@@ -102,7 +102,7 @@ onMounted(() => {
         <div class="hv-hero-copy">
           <span class="hv-eyebrow">
             <Sparkles :size="14" aria-hidden="true" />
-            <span>Phase 2 Live 3D Village · Public World</span>
+            <span>Phase 3 Explorable 3D Village · Desktop &amp; Mobile</span>
           </span>
 
           <h1 id="hero-heading" class="hv-hero-title">
@@ -185,7 +185,7 @@ onMounted(() => {
             </svg>
             <div class="hv-glass-card-float">
               <span class="hv-float-dot" />
-              <span>Live Three.js Christmas Village Online</span>
+              <span>Walkable Rapier 3D Village &amp; Interactions Live</span>
             </div>
           </div>
         </div>

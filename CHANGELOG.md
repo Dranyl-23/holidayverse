@@ -2,6 +2,20 @@
 
 All notable changes to **HolidayVerse 2026** are documented in this file.
 
+## [Unreleased] — Phase 3: Player Controller and Interaction Engine (2026-12-24)
+
+### Added
+- Normalized input system (`InputManager.ts`) unifying desktop keyboard/mouse and mobile touch joystick/look controls with automatic focus-loss and lock zeroing.
+- Rapier 3D physics wrapper (`PhysicsManager.ts`) running a fixed 60 Hz accumulator with simplified static building/perimeter colliders, kinematic capsule character controller, and camera obstruction raycasting.
+- Stylized winter traveler (`CharacterAvatar.ts`) and frame-rate-independent `PlayerController.ts` with acceleration/deceleration, smooth facing rotation, jumping, and procedural idle/walk/run/interact animations.
+- Collision-aware third-person `CameraManager.ts` with pitch clamping, wall anti-clipping pullback, and snapshotted GSAP focus/restore transitions.
+- Unified `InteractionManager.ts` with enter/exit hysteresis, 250ms debouncing, single-active locking, `AbortController` (`Escape`) cancellation, and unconditional error recovery, wired across all 8 village landmarks and 4 plaza signposts (`villageInteractables.ts`).
+- Exploration HUD overlays: `InteractionPromptHud.vue`, `MobileControlsOverlay.vue`, `DestinationInspectModal.vue`, and Pause/Controls modal in `VillageWorldViewport.vue`.
+- Phase 3 unit & physics tests (`inputManager.spec.ts`, `playerPhysics.spec.ts`, `interactionManager.spec.ts`) and specifications (`PLAYER_CONTROLLER_SPEC.md`, `INTERACTION_SYSTEM_SPEC.md`).
+
+### Changed
+- Updated `christmas-village` destination status in `WorldConfigService` and `villageTopology.ts` to `available` (explorable third-person plaza live).
+
 ## [Unreleased] — Phase 2: 3D World and Environment (2026-12-24)
 
 ### Added

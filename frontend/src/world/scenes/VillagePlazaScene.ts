@@ -286,7 +286,6 @@ export class VillagePlazaScene implements WorldScene {
       [38, -2.4, -32, 1.4],
       [-40, -2.6, 30, 1.6],
       [40, -2.5, 32, 1.5],
-      [24, -1.6, -20, 1.15], // Ridge base under New Year's Observatory
     ];
 
     for (const [x, y, z, scale] of moundCoords) {
@@ -508,12 +507,21 @@ export class VillagePlazaScene implements WorldScene {
     group.name = 'Landmark_Observatory';
     group.position.set(spec.position.x, spec.position.y, spec.position.z);
 
+    // Fitted circular stone terrace plinth (never extends into walkable ground)
+    const plinth = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(5.2, 5.8, 0.55, 28)),
+      palette.stone,
+    );
+    plinth.position.y = 0.275;
+    plinth.receiveShadow = true;
+    group.add(plinth);
+
     // Cylindrical stone tower
     const tower = new THREE.Mesh(
       this.tracker.trackGeometry(new THREE.CylinderGeometry(3.6, 4.1, 4.6, 24)),
       palette.creamWall,
     );
-    tower.position.y = 2.3;
+    tower.position.y = 2.8;
     tower.castShadow = true;
     tower.receiveShadow = true;
     group.add(tower);
@@ -524,7 +532,7 @@ export class VillagePlazaScene implements WorldScene {
       palette.brass,
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 4.65;
+    ring.position.y = 5.15;
     group.add(ring);
 
     // Emerald rotating observatory dome with telescope slit
@@ -532,7 +540,7 @@ export class VillagePlazaScene implements WorldScene {
       this.tracker.trackGeometry(new THREE.SphereGeometry(3.45, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2)),
       palette.evergreenDeep,
     );
-    dome.position.y = 4.6;
+    dome.position.y = 5.1;
     dome.castShadow = true;
 
     const telescope = new THREE.Mesh(
@@ -551,7 +559,7 @@ export class VillagePlazaScene implements WorldScene {
       this.tracker.trackGeometry(new THREE.BoxGeometry(2.7, 1.05, 0.24)),
       palette.evergreenDeep,
     );
-    beaconFrame.position.set(-2.9, 2.75, 2.9);
+    beaconFrame.position.set(-2.9, 3.2, 2.9);
     beaconFrame.rotation.y = -Math.PI * 0.25;
     group.add(beaconFrame);
 
@@ -559,7 +567,7 @@ export class VillagePlazaScene implements WorldScene {
       this.tracker.trackGeometry(new THREE.BoxGeometry(2.35, 0.72, 0.1)),
       palette.emeraldBright,
     );
-    beacon.position.set(-2.99, 2.75, 2.99);
+    beacon.position.set(-2.99, 3.2, 2.99);
     beacon.rotation.y = -Math.PI * 0.25;
     group.add(beacon);
 

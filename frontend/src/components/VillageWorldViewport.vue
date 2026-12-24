@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   Activity,
+  Gamepad2,
+  HelpCircle,
   Map,
   Maximize2,
   Minimize2,
@@ -11,10 +13,19 @@ import {
   Volume2,
   VolumeX,
 } from '@lucide/vue';
-import { QUALITY_PRESETS, type DestinationId, type QualityPreset } from '@/contracts';
+import {
+  QUALITY_PRESETS,
+  type ActiveInteractionPrompt,
+  type DestinationId,
+  type QualityPreset,
+} from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
 import { WorldManager, type WorldTelemetry } from '@/world/core/WorldManager';
+import type { ActiveInspectionCard } from '@/world/scenes/villageInteractables';
 import { VILLAGE_LANDMARKS, getLandmarkById } from '@/world/scenes/villageTopology';
+import DestinationInspectModal from './DestinationInspectModal.vue';
+import InteractionPromptHud from './InteractionPromptHud.vue';
+import MobileControlsOverlay from './MobileControlsOverlay.vue';
 
 const props = defineProps<{
   focusedLandmark: DestinationId;
@@ -28,19 +39,29 @@ const emit = defineEmits<{
 const worldStore = useWorldStore();
 const canvasHost = ref<HTMLElement | null>(null);
 
-// CRITICAL BOUNDARY RULE: Never wrap WorldManager / Three.js objects in Vue reactive() or ref()
+// CRITICAL BOUNDARY RULE: Never wrap WorldManager / Three.js / Rapier objects in Vue reactive()
 let worldManager: WorldManager | null = null;
 
 const isLoading = ref(true);
 const loadPercent = ref(0);
 const runtimeError = ref<string | null>(null);
+const interactionError = ref<string | null>(null);
 const contextLost = ref(false);
 const isPaused = ref(false);
+const isPauseMenuOpen = ref(false);
 const isExpanded = ref(false);
 const showTelemetry = ref(false);
+const showTouchControls = ref(false);
 const telemetry = ref<WorldTelemetry | null>(null);
+const activePrompt = ref<ActiveInteractionPrompt | null>(null);
+const activeInspectionCard = ref<ActiveInspectionCard | null>(null);
 
 const activeLandmark = computed(() => getLandmarkById(props.focusedLandmark));
+
+function detectDefaultTouchMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 860);
+}
 
 async function mountWorld(): Promise<void> {
   if (!canvasHost.value) return;
@@ -48,7 +69,10 @@ async function mountWorld(): Promise<void> {
   isLoading.value = true;
   loadPercent.value = 5;
   runtimeError.value = null;
+  interactionError.value = null;
   contextLost.value = false;
+  activePrompt.value = null;
+  activeInspectionCard.value = null;
 
   if (worldManager) {
     await worldManager.dispose();
@@ -67,10 +91,30 @@ async function mountWorld(): Promise<void> {
         },
         onReady: () => {
           isLoading.value = false;
-          worldManager?.focusLandmark(props.focusedLandmark, true);
+          if (props.focusedLandmark !== 'christmas-village') {
+            worldManager?.travelToLandmark(props.focusedLandmark);
+          }
         },
         onTelemetry: (sample) => {
           telemetry.value = sample;
+        },
+        onPromptChanged: (prompt) => {
+          activePrompt.value = prompt;
+        },
+        onInspectionCardChanged: (card) => {
+          activeInspectionCard.value = card;
+        },
+        onPauseRequested: () => {
+          if (isExpanded.value && !isPauseMenuOpen.value) {
+            isPauseMenuOpen.value = true;
+            isPaused.value = true;
+            worldManager?.setPaused(true);
+          } else {
+            togglePauseMenu();
+          }
+        },
+        onInteractionError: (msg) => {
+          interactionError.value = msg;
         },
         onContextLost: (lost) => {
           contextLost.value = lost;
@@ -90,9 +134,16 @@ async function mountWorld(): Promise<void> {
   }
 }
 
-function togglePause(): void {
-  isPaused.value = !isPaused.value;
+function togglePauseMenu(): void {
+  isPauseMenuOpen.value = !isPauseMenuOpen.value;
+  isPaused.value = isPauseMenuOpen.value;
   worldManager?.setPaused(isPaused.value);
+}
+
+function resumeFromPause(): void {
+  isPauseMenuOpen.value = false;
+  isPaused.value = false;
+  worldManager?.setPaused(false);
 }
 
 function toggleExpand(): void {
@@ -109,17 +160,32 @@ function toggleAudio(): void {
 
 function onSelectLandmark(id: DestinationId): void {
   emit('select-landmark', id);
-  worldManager?.focusLandmark(id);
+  resumeFromPause();
+  worldManager?.travelToLandmark(id);
+}
+
+function onJoystickMove(x: number, y: number): void {
+  worldManager?.setVirtualJoystick(x, y);
+}
+
+function onTouchLookDelta(dx: number, dy: number): void {
+  worldManager?.addTouchLookDelta(dx, dy);
+}
+
+function onTriggerInteract(): void {
+  worldManager?.triggerInteract();
+}
+
+function onTriggerJump(): void {
+  worldManager?.triggerJump();
+}
+
+function onCloseInspectionCard(): void {
+  worldManager?.dismissActiveInteraction();
 }
 
 async function onReloadSceneCheck(): Promise<void> {
   await worldManager?.reloadActiveScene();
-}
-
-function handleKeydown(ev: KeyboardEvent): void {
-  if (ev.key === 'Escape' && isExpanded.value) {
-    isExpanded.value = false;
-  }
 }
 
 watch(
@@ -146,17 +212,16 @@ watch(
 watch(
   () => props.focusedLandmark,
   (id) => {
-    worldManager?.focusLandmark(id);
+    worldManager?.travelToLandmark(id);
   },
 );
 
 onMounted(() => {
-  window.addEventListener('keydown', handleKeydown);
+  showTouchControls.value = detectDefaultTouchMode();
   void mountWorld();
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleKeydown);
   if (worldManager) {
     const manager = worldManager;
     worldManager = null;
@@ -170,18 +235,18 @@ onBeforeUnmount(() => {
     class="hv-world-frame"
     :class="{ 'hv-world-frame--expanded': isExpanded }"
     role="region"
-    aria-label="HolidayVerse 2026 Live 3D Christmas Village"
+    aria-label="HolidayVerse 2026 Explorable 3D Christmas Village"
   >
     <div ref="canvasHost" class="hv-canvas-host" />
 
-    <!-- Top HUD Stack (prevents telemetry from ever overlapping wrapped mobile controls) -->
+    <!-- Top HUD Stack -->
     <div class="hv-hud-top-stack">
       <div class="hv-hud-top">
         <div class="hv-hud-title-pill">
           <span class="hv-hud-dot" aria-hidden="true" />
           <div class="hv-hud-title-copy">
             <strong>{{ activeLandmark.name }}</strong>
-            <span>Drag to orbit · Phase 2 Scenic Plaza (Walking arrives in Phase 3)</span>
+            <span>WASD / Arrows Walk · Drag Look · E Interact · Esc Pause</span>
           </div>
         </div>
 
@@ -203,6 +268,17 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="hv-hud-btn"
+            :aria-pressed="showTouchControls"
+            title="Toggle virtual touch joystick"
+            @click="showTouchControls = !showTouchControls"
+          >
+            <Gamepad2 :size="16" aria-hidden="true" />
+            <span class="hv-hud-btn-text">Touch</span>
+          </button>
+
+          <button
+            type="button"
+            class="hv-hud-btn"
             :aria-pressed="worldStore.audioEnabled"
             :title="worldStore.audioEnabled ? 'Mute winter ambience' : 'Enable winter ambience'"
             @click="toggleAudio"
@@ -217,8 +293,9 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="hv-hud-btn"
-            :aria-pressed="isPaused"
-            @click="togglePause"
+            :aria-pressed="isPauseMenuOpen"
+            title="Controls and Pause Menu (Esc)"
+            @click="togglePauseMenu"
           >
             <Play v-if="isPaused" :size="16" aria-hidden="true" />
             <Pause v-else :size="16" aria-hidden="true" />
@@ -258,21 +335,49 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Optional 1 Hz Performance Telemetry Panel -->
+      <!-- Optional 1 Hz Performance & Position Telemetry Panel -->
       <div v-if="showTelemetry && telemetry" class="hv-telemetry" aria-live="polite">
         <span>FPS: <strong>{{ telemetry.fps }}</strong></span>
         <span>Calls: <strong>{{ telemetry.drawCalls }}</strong></span>
         <span>Tris: <strong>{{ telemetry.triangles.toLocaleString() }}</strong></span>
         <span>Geo: <strong>{{ telemetry.geometries }}</strong></span>
         <span>Tex: <strong>{{ telemetry.textures }}</strong></span>
+        <span>Pos: <strong>({{ telemetry.playerX }}, {{ telemetry.playerZ }})</strong></span>
         <button type="button" class="hv-telemetry-reload" @click="onReloadSceneCheck">
           Reload Scene
         </button>
       </div>
+
+      <!-- Recoverable Interaction Error Toast -->
+      <div v-if="interactionError" class="hv-error-toast" role="alert">
+        <span>{{ interactionError }}</span>
+        <button type="button" class="hv-toast-close" @click="interactionError = null">
+          Dismiss
+        </button>
+      </div>
     </div>
 
-    <!-- Bottom Landmark Camera Focus Strip -->
-    <nav class="hv-hud-bottom" aria-label="Village landmark viewpoints">
+    <!-- Contextual Proximity Interaction Prompt -->
+    <InteractionPromptHud
+      v-if="!isLoading && !isPauseMenuOpen && !activeInspectionCard"
+      :prompt="activePrompt"
+      :elevated-for-touch="showTouchControls"
+      @activate="onTriggerInteract"
+    />
+
+    <!-- Mobile Dual-Thumb Virtual Joystick & Touch Camera Controls -->
+    <MobileControlsOverlay
+      v-if="showTouchControls && !isLoading && !isPauseMenuOpen && !activeInspectionCard"
+      :has-active-prompt="Boolean(activePrompt)"
+      :prompt-action-hint="activePrompt?.actionHint"
+      @joystick-move="onJoystickMove"
+      @look-delta="onTouchLookDelta"
+      @interact="onTriggerInteract"
+      @jump="onTriggerJump"
+    />
+
+    <!-- Bottom Quick-Travel Landmark Bar -->
+    <nav class="hv-hud-bottom" aria-label="Village landmark quick travel">
       <button
         v-for="item in VILLAGE_LANDMARKS"
         :key="item.id"
@@ -286,10 +391,66 @@ onBeforeUnmount(() => {
       </button>
     </nav>
 
+    <!-- Destination / Signpost Inspection Dialog -->
+    <DestinationInspectModal :card="activeInspectionCard" @close="onCloseInspectionCard" />
+
+    <!-- Pause & Controls Help Overlay (Escape) -->
+    <div
+      v-if="isPauseMenuOpen && !isLoading"
+      class="hv-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pause-title"
+    >
+      <div class="hv-overlay-card hv-pause-card">
+        <span class="hv-overlay-kicker">
+          <HelpCircle :size="14" aria-hidden="true" />
+          <span>VILLAGE PAUSED · CONTROLS</span>
+        </span>
+        <h3 id="pause-title">Exploring HolidayVerse 2026</h3>
+
+        <dl class="hv-controls-legend">
+          <div>
+            <dt>Walk / Sprint</dt>
+            <dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or Arrows · Hold <kbd>Shift</kbd></dd>
+          </div>
+          <div>
+            <dt>Rotate Camera</dt>
+            <dd>Drag on canvas (Desktop) · Right Look Pad (Mobile)</dd>
+          </div>
+          <div>
+            <dt>Interact / Jump</dt>
+            <dd><kbd>E</kbd> or Tap Prompt · <kbd>Space</kbd> Jump</dd>
+          </div>
+          <div>
+            <dt>Pause / Cancel</dt>
+            <dd><kbd>Esc</kbd> closes any active dialog or toggles Pause</dd>
+          </div>
+        </dl>
+
+        <div class="hv-overlay-actions">
+          <button
+            type="button"
+            class="hv-overlay-btn hv-overlay-btn--primary"
+            @click="resumeFromPause"
+          >
+            Resume Exploring
+          </button>
+          <button
+            type="button"
+            class="hv-overlay-btn hv-overlay-btn--outline"
+            @click="emit('open-2d-map')"
+          >
+            Switch to 2D Map
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Loading Progress Overlay -->
     <div v-if="isLoading" class="hv-overlay" role="status" aria-live="polite">
       <div class="hv-overlay-card">
-        <span class="hv-overlay-kicker">PREPARING VILLAGE</span>
+        <span class="hv-overlay-kicker">PREPARING VILLAGE &amp; PHYSICS</span>
         <h3>Lighting the Christmas Plaza…</h3>
         <div class="hv-progress-bar">
           <div class="hv-progress-fill" :style="{ width: `${loadPercent}%` }" />
@@ -335,7 +496,7 @@ onBeforeUnmount(() => {
 .hv-world-frame {
   position: relative;
   width: 100%;
-  height: clamp(460px, 66vh, 660px);
+  height: clamp(500px, 70vh, 700px);
   border-radius: var(--hv-radius-xl);
   overflow: hidden;
   background: var(--hv-bg-emerald-deep);
@@ -382,7 +543,8 @@ onBeforeUnmount(() => {
 
 .hv-hud-title-pill,
 .hv-hud-actions,
-.hv-telemetry {
+.hv-telemetry,
+.hv-error-toast {
   pointer-events: auto;
 }
 
@@ -427,7 +589,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
 }
 
 .hv-hud-quality {
@@ -441,7 +603,7 @@ onBeforeUnmount(() => {
 
 .hv-hud-qbtn {
   min-height: 34px;
-  padding: 0.2rem 0.65rem;
+  padding: 0.2rem 0.6rem;
   border: none;
   border-radius: var(--hv-radius-pill);
   background: transparent;
@@ -459,15 +621,15 @@ onBeforeUnmount(() => {
 .hv-hud-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   min-height: 40px;
-  padding: 0.4rem 0.85rem;
+  padding: 0.38rem 0.8rem;
   border-radius: var(--hv-radius-pill);
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(3, 40, 23, 0.78);
   backdrop-filter: blur(10px);
   color: var(--hv-ink-on-dark);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
@@ -475,7 +637,7 @@ onBeforeUnmount(() => {
   border-color: rgba(255, 255, 255, 0.36);
 }
 
-/* Telemetry Strip */
+/* Telemetry & Error Toast */
 .hv-telemetry {
   align-self: flex-end;
   display: flex;
@@ -499,6 +661,29 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: transparent;
   color: var(--hv-brand-emerald-bright);
+  font-size: 0.72rem;
+}
+
+.hv-error-toast {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 1rem;
+  border-radius: var(--hv-radius-pill);
+  background: #42130c;
+  border: 1px solid var(--hv-accent-vermilion);
+  color: #ffe8e3;
+  font-size: 0.8rem;
+}
+
+.hv-toast-close {
+  min-height: 28px;
+  padding: 0.15rem 0.65rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: #ffffff;
   font-size: 0.72rem;
 }
 
@@ -532,9 +717,6 @@ onBeforeUnmount(() => {
   color: var(--hv-ink-on-dark);
   font-size: 0.8rem;
   font-weight: 600;
-  transition:
-    background-color var(--hv-duration-fast) var(--hv-ease-out),
-    border-color var(--hv-duration-fast) var(--hv-ease-out);
 }
 
 .hv-landmark-chip--active {
@@ -543,12 +725,12 @@ onBeforeUnmount(() => {
   color: var(--hv-brand-green);
 }
 
-/* Loading & Recovery Overlay */
+/* Overlays & Pause Menu */
 .hv-overlay {
   position: absolute;
   inset: 0;
-  z-index: 10;
-  background: rgba(3, 40, 23, 0.88);
+  z-index: 14;
+  background: rgba(3, 40, 23, 0.84);
   backdrop-filter: blur(12px);
   display: grid;
   place-items: center;
@@ -556,7 +738,7 @@ onBeforeUnmount(() => {
 }
 
 .hv-overlay-card {
-  max-width: 440px;
+  max-width: 480px;
   width: 100%;
   background: var(--hv-bg-cream);
   color: var(--hv-ink-body);
@@ -569,7 +751,15 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
+.hv-pause-card {
+  text-align: left;
+  align-items: stretch;
+}
+
 .hv-overlay-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: var(--hv-text-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -577,8 +767,49 @@ onBeforeUnmount(() => {
 }
 
 .hv-overlay-card h3 {
-  font-size: 1.45rem;
+  font-size: 1.5rem;
   color: var(--hv-brand-green);
+}
+
+.hv-controls-legend {
+  margin: 0.25rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.hv-controls-legend > div {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--hv-border-light);
+}
+
+.hv-controls-legend > div:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.hv-controls-legend dt {
+  font-size: var(--hv-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hv-ink-muted);
+}
+
+.hv-controls-legend dd {
+  margin: 0.15rem 0 0;
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-primary);
+}
+
+.hv-controls-legend kbd {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
+  font-family: var(--hv-font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .hv-progress-bar {
@@ -604,7 +835,7 @@ onBeforeUnmount(() => {
 .hv-overlay-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-end;
   gap: var(--hv-space-2);
   margin-top: var(--hv-space-2);
 }
