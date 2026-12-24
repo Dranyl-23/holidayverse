@@ -3,6 +3,7 @@ node_modules/
 vendor/
 
 # Build & cache artifacts
+*.tsbuildinfo
 frontend/dist/
 frontend/dist-ssr/
 frontend/.vite/
