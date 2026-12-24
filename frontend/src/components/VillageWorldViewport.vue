@@ -66,6 +66,7 @@ const contextLost = ref(false);
 const isPaused = ref(false);
 const isSettingsOpen = ref(false);
 const isExpanded = ref(false);
+const isWorldHovered = ref(false);
 const showTelemetry = ref(false);
 const showTouchControls = ref(false);
 const telemetry = ref<WorldTelemetry | null>(null);
@@ -200,6 +201,16 @@ function closeSettingsModal(): void {
 
 function toggleExpand(): void {
   isExpanded.value = !isExpanded.value;
+}
+
+function onWorldPointerEnter(ev: PointerEvent): void {
+  if (ev.pointerType !== 'touch') {
+    isWorldHovered.value = true;
+  }
+}
+
+function onWorldPointerLeave(): void {
+  isWorldHovered.value = false;
 }
 
 function selectQuality(preset: QualityPreset): void {
@@ -353,13 +364,18 @@ onBeforeUnmount(() => {
     :class="{ 'hv-world-frame--expanded': isExpanded }"
     role="region"
     aria-label="HolidayVerse 2026 Explorable 3D Christmas Village"
+    @pointerenter="onWorldPointerEnter"
+    @pointerleave="onWorldPointerLeave"
   >
     <div ref="canvasHost" class="hv-canvas-host" />
 
     <!-- Minimal Single-Row Top HUD -->
     <div class="hv-hud-top-stack">
       <div class="hv-hud-top">
-        <div class="hv-hud-title-pill">
+        <div
+          class="hv-hud-title-pill"
+          :class="{ 'hv-hud-title-pill--hidden': isWorldHovered }"
+        >
           <span class="hv-hud-dot" aria-hidden="true" />
           <div class="hv-hud-title-copy">
             <strong>{{ activeLandmark.name }}</strong>
@@ -802,6 +818,15 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(12px);
   color: var(--hv-ink-on-dark);
+  transition:
+    opacity var(--hv-duration-normal) var(--hv-ease-out),
+    transform var(--hv-duration-normal) var(--hv-ease-out);
+}
+
+.hv-hud-title-pill--hidden {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
 }
 
 .hv-hud-dot {
