@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { BookHeart, Check, Copy, Lock, X } from '@lucide/vue';
+import HvDateTimePicker from '@/components/ui/HvDateTimePicker.vue';
 import type { PrivateMemory, PublicMemory, SubmissionResult } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
 import {
@@ -217,10 +218,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           aria-label="Memory body"
         />
 
-        <label v-if="entryType === 'time_capsule'" class="hv-field">
+        <div v-if="entryType === 'time_capsule'" class="hv-field">
           <span>When should this time capsule open? (Philippine Time)</span>
-          <input v-model="unlockDate" type="datetime-local">
-        </label>
+          <HvDateTimePicker
+            v-model="unlockDate"
+            aria-label="When should this time capsule open"
+          />
+        </div>
 
         <div v-else class="hv-type-row">
           <label class="hv-chip-radio">
@@ -450,13 +454,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 .hv-chip-radio {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.75rem;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.35rem 0.85rem;
   border-radius: var(--hv-radius-pill);
-  border: 1px solid var(--hv-border-light);
+  border: 1.5px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  color: var(--hv-ink-body);
   font-size: var(--hv-text-xs);
   font-weight: 600;
   cursor: pointer;
+  transition:
+    border-color var(--hv-duration-fast) ease,
+    background-color var(--hv-duration-fast) ease,
+    color var(--hv-duration-fast) ease;
+}
+
+.hv-chip-radio:hover {
+  border-color: rgba(0, 96, 52, 0.45);
+}
+
+.hv-chip-radio:has(input:checked) {
+  border-color: var(--hv-brand-green);
+  background: rgba(0, 96, 52, 0.09);
+  color: var(--hv-brand-green);
 }
 
 .hv-field {
@@ -470,12 +491,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 .hv-form-panel input[type='text'],
 .hv-form-panel input[type='password'],
-.hv-form-panel input[type='datetime-local'],
 .hv-form-panel textarea {
   width: 100%;
   padding: 0.65rem 0.85rem;
   border-radius: var(--hv-radius-sm);
-  border: 1px solid var(--hv-border-light);
+  border: 1.5px solid var(--hv-border-light);
   background: var(--hv-bg-cream);
   font-size: var(--hv-text-sm);
   color: var(--hv-ink-primary);

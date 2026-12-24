@@ -4,6 +4,8 @@ import { computed, onMounted, ref } from 'vue';
 import {
   Check,
   ClipboardList,
+  Eye,
+  EyeOff,
   Gift,
   Home,
   LayoutDashboard,
@@ -17,6 +19,7 @@ import {
   Trash2,
 } from '@lucide/vue';
 import { RouterLink } from 'vue-router';
+import HvSelect, { type SelectOption } from '@/components/ui/HvSelect.vue';
 import type { WorldConfig } from '@/contracts';
 import type {
   AdminDashboard,
@@ -48,16 +51,49 @@ import {
 
 type AdminTab = 'overview' | 'letters' | 'gifts' | 'moderation' | 'settings' | 'audit';
 
-const LETTER_CATEGORY_OPTIONS = [
-  { slug: 'for-the-tired', name: 'For the Tired' },
-  { slug: 'for-the-lonely', name: 'For the Lonely' },
-  { slug: 'for-the-dreamers', name: 'For the Dreamers' },
-  { slug: 'for-the-overthinkers', name: 'For the Overthinkers' },
-  { slug: 'for-the-strong-ones', name: 'For the Strong Ones' },
-  { slug: 'new-beginnings', name: 'New Beginnings' },
-  { slug: 'christmas-greetings', name: 'Christmas Greetings' },
-  { slug: 'love-and-appreciation', name: 'Love and Appreciation' },
-] as const;
+const LETTER_CATEGORY_OPTIONS: readonly SelectOption[] = [
+  { value: 'for-the-tired', label: 'For the Tired' },
+  { value: 'for-the-lonely', label: 'For the Lonely' },
+  { value: 'for-the-dreamers', label: 'For the Dreamers' },
+  { value: 'for-the-overthinkers', label: 'For the Overthinkers' },
+  { value: 'for-the-strong-ones', label: 'For the Strong Ones' },
+  { value: 'new-beginnings', label: 'New Beginnings' },
+  { value: 'christmas-greetings', label: 'Christmas Greetings' },
+  { value: 'love-and-appreciation', label: 'Love and Appreciation' },
+];
+
+const LETTER_INITIAL_STATUS_OPTIONS: readonly SelectOption[] = [
+  { value: 'draft', label: 'Draft' },
+  { value: 'in_review', label: 'Ready for Review' },
+];
+
+const LETTER_FILTER_STATUS_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'All Statuses' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'in_review', label: 'In Review' },
+  { value: 'published', label: 'Published' },
+  { value: 'archived', label: 'Archived' },
+];
+
+const MOD_TYPE_OPTIONS: readonly SelectOption[] = [
+  { value: 'all', label: 'All Types' },
+  { value: 'wish', label: 'Wishes' },
+  { value: 'kindness_message', label: 'Kindness Square' },
+  { value: 'memory', label: 'Public Memories' },
+  { value: 'resolution', label: '2027 Resolutions' },
+];
+
+const MOD_STATUS_OPTIONS: readonly SelectOption[] = [
+  { value: 'pending', label: 'Pending Review' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'rejected', label: 'Rejected / Hidden' },
+];
+
+const DEST_STATUS_OPTIONS: readonly SelectOption[] = [
+  { value: 'available', label: 'Available' },
+  { value: 'preview', label: 'Preview' },
+  { value: 'coming_soon', label: 'Coming Soon' },
+];
 
 const bootChecking = ref(true);
 const currentUser = ref<AdminUserProfile | null>(null);
@@ -68,6 +104,7 @@ const globalError = ref<string | null>(null);
 // Login state
 const loginEmail = ref('');
 const loginPassword = ref('');
+const showLoginPassword = ref(false);
 const loginBusy = ref(false);
 const loginError = ref<string | null>(null);
 
@@ -479,14 +516,25 @@ onMounted(() => {
 
         <label class="hv-field">
           <span>Password</span>
-          <input
-            v-model="loginPassword"
-            type="password"
-            autocomplete="current-password"
-            required
-            minlength="8"
-            placeholder="Enter password"
-          >
+          <div class="hv-pw-wrap">
+            <input
+              v-model="loginPassword"
+              :type="showLoginPassword ? 'text' : 'password'"
+              autocomplete="current-password"
+              required
+              minlength="8"
+              placeholder="Enter password"
+            >
+            <button
+              type="button"
+              class="hv-pw-toggle"
+              :aria-label="showLoginPassword ? 'Hide password' : 'Show password'"
+              @click="showLoginPassword = !showLoginPassword"
+            >
+              <EyeOff v-if="showLoginPassword" :size="16" aria-hidden="true" />
+              <Eye v-else :size="16" aria-hidden="true" />
+            </button>
+          </div>
         </label>
 
         <p v-if="loginError" class="hv-alert hv-alert--error" role="alert">{{ loginError }}</p>
@@ -662,21 +710,22 @@ onMounted(() => {
 
           <form v-if="showNewLetterForm" class="hv-editor-box" @submit.prevent="onCreateLetter">
             <div class="hv-form-row">
-              <label class="hv-field">
+              <div class="hv-field">
                 <span>Theme Category</span>
-                <select v-model="newLetter.category_slug">
-                  <option v-for="cat in LETTER_CATEGORY_OPTIONS" :key="cat.slug" :value="cat.slug">
-                    {{ cat.name }}
-                  </option>
-                </select>
-              </label>
-              <label class="hv-field">
+                <HvSelect
+                  v-model="newLetter.category_slug"
+                  :options="LETTER_CATEGORY_OPTIONS"
+                  aria-label="Theme Category"
+                />
+              </div>
+              <div class="hv-field">
                 <span>Initial Status</span>
-                <select v-model="newLetter.status">
-                  <option value="draft">Draft</option>
-                  <option value="in_review">Ready for Review</option>
-                </select>
-              </label>
+                <HvSelect
+                  v-model="newLetter.status"
+                  :options="LETTER_INITIAL_STATUS_OPTIONS"
+                  aria-label="Initial Status"
+                />
+              </div>
             </div>
 
             <label class="hv-field">
@@ -743,13 +792,13 @@ onMounted(() => {
           </div>
 
           <div class="hv-filter-bar">
-            <select v-model="letterFilterStatus" @change="loadLetters">
-              <option value="">All Statuses</option>
-              <option value="draft">Draft</option>
-              <option value="in_review">In Review</option>
-              <option value="published">Published</option>
-              <option value="archived">Archived</option>
-            </select>
+            <HvSelect
+              v-model="letterFilterStatus"
+              :options="LETTER_FILTER_STATUS_OPTIONS"
+              aria-label="Filter letters by status"
+              compact
+              @change="loadLetters"
+            />
             <input
               v-model="letterSearch"
               type="search"
@@ -895,18 +944,20 @@ onMounted(() => {
           </div>
 
           <div class="hv-filter-bar">
-            <select v-model="modFilterType" @change="loadQueue">
-              <option value="all">All Types</option>
-              <option value="wish">Wishes</option>
-              <option value="kindness_message">Kindness Square</option>
-              <option value="memory">Public Memories</option>
-              <option value="resolution">2027 Resolutions</option>
-            </select>
-            <select v-model="modFilterStatus" @change="loadQueue">
-              <option value="pending">Pending Review</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected / Hidden</option>
-            </select>
+            <HvSelect
+              v-model="modFilterType"
+              :options="MOD_TYPE_OPTIONS"
+              aria-label="Filter moderation queue by content type"
+              compact
+              @change="loadQueue"
+            />
+            <HvSelect
+              v-model="modFilterStatus"
+              :options="MOD_STATUS_OPTIONS"
+              aria-label="Filter moderation queue by status"
+              compact
+              @change="loadQueue"
+            />
             <input
               v-model="moderationReason"
               type="text"
@@ -1002,9 +1053,16 @@ onMounted(() => {
           </div>
 
           <form v-if="worldSettings" class="hv-settings-form" @submit.prevent="onSaveWorldSettings">
-            <label class="hv-check-item">
-              <input v-model="worldSettings.features.submissions_enabled" type="checkbox">
-              <span>Allow Public Visitor Submissions (Wishes, Kindness, Memories, Resolutions)</span>
+            <label class="hv-switch-card">
+              <div>
+                <strong>Allow Public Visitor Submissions</strong>
+                <small>Controls Wishes, Kindness Square, Public Memories, and 2027 Resolutions.</small>
+              </div>
+              <input
+                v-model="worldSettings.features.submissions_enabled"
+                type="checkbox"
+                class="hv-switch"
+              >
             </label>
 
             <label class="hv-field">
@@ -1018,11 +1076,12 @@ onMounted(() => {
                   <strong>{{ dest.name }}</strong>
                   <small>{{ dest.id }}</small>
                 </div>
-                <select v-model="dest.status" :aria-label="`Status for ${dest.name}`">
-                  <option value="available">Available</option>
-                  <option value="preview">Preview</option>
-                  <option value="coming_soon">Coming Soon</option>
-                </select>
+                <HvSelect
+                  v-model="dest.status"
+                  :options="DEST_STATUS_OPTIONS"
+                  :aria-label="`Status for ${dest.name}`"
+                  compact
+                />
               </li>
             </ul>
 
@@ -1237,11 +1296,15 @@ onMounted(() => {
 .hv-panel-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   padding-bottom: 1rem;
   border-bottom: 1px solid var(--hv-border-light);
+}
+
+.hv-panel-head > div {
+  flex: 1 1 320px;
 }
 
 .hv-panel-head h2 {
@@ -1307,18 +1370,69 @@ onMounted(() => {
 
 .hv-field input,
 .hv-field textarea,
-.hv-field select,
 .hv-filter-bar input,
-.hv-filter-bar select,
-.hv-checklist-card input[type='text'],
-.hv-dest-row select {
+.hv-checklist-card input[type='text'] {
   padding: 0.6rem 0.85rem;
   border-radius: var(--hv-radius-sm);
-  border: 1px solid var(--hv-border-light);
+  border: 1.5px solid var(--hv-border-light);
   background: var(--hv-bg-cream);
   color: var(--hv-ink-primary);
   font-size: var(--hv-text-sm);
   font-weight: 400;
+}
+
+.hv-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.hv-pw-wrap input {
+  width: 100%;
+  padding-right: 2.75rem;
+}
+
+.hv-pw-toggle {
+  position: absolute;
+  right: 0.45rem;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--hv-ink-muted);
+  display: grid;
+  place-items: center;
+}
+
+.hv-pw-toggle:hover {
+  background: rgba(0, 96, 52, 0.08);
+  color: var(--hv-brand-green);
+}
+
+.hv-switch-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: var(--hv-radius-md);
+  background: var(--hv-bg-cream);
+  border: 1.5px solid var(--hv-border-light);
+  cursor: pointer;
+}
+
+.hv-switch-card strong {
+  display: block;
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-primary);
+}
+
+.hv-switch-card small {
+  display: block;
+  font-size: var(--hv-text-xs);
+  color: var(--hv-ink-muted);
 }
 
 .hv-form-row {

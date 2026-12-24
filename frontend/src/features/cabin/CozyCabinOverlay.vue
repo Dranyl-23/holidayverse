@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { Flame, Volume2, VolumeX, Wind, Sparkles, X } from '@lucide/vue';
+import HvRangeSlider from '@/components/ui/HvRangeSlider.vue';
 import type { CabinAudioMix } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
 
@@ -79,32 +80,47 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
       <!-- Three-Channel Soundscape Mixer -->
       <section class="hv-mixer-card" aria-label="Ambient soundscape mixer">
-        <label class="hv-slider-row">
+        <div class="hv-slider-row">
           <span class="hv-slider-label">
             <Flame :size="16" aria-hidden="true" />
             <span>Fireplace Crackle</span>
           </span>
-          <input v-model.number="fireLevel" type="range" min="0" max="100" @input="pushMix">
+          <HvRangeSlider
+            v-model="fireLevel"
+            accent="ember"
+            aria-label="Fireplace Crackle volume"
+            @input="pushMix"
+          />
           <strong>{{ fireLevel }}%</strong>
-        </label>
+        </div>
 
-        <label class="hv-slider-row">
+        <div class="hv-slider-row">
           <span class="hv-slider-label">
             <Wind :size="16" aria-hidden="true" />
             <span>Winter Pine Wind</span>
           </span>
-          <input v-model.number="windLevel" type="range" min="0" max="100" @input="pushMix">
+          <HvRangeSlider
+            v-model="windLevel"
+            accent="evergreen"
+            aria-label="Winter Pine Wind volume"
+            @input="pushMix"
+          />
           <strong>{{ windLevel }}%</strong>
-        </label>
+        </div>
 
-        <label class="hv-slider-row">
+        <div class="hv-slider-row">
           <span class="hv-slider-label">
             <Sparkles :size="16" aria-hidden="true" />
             <span>Soft Evening Chimes</span>
           </span>
-          <input v-model.number="chimesLevel" type="range" min="0" max="100" @input="pushMix">
+          <HvRangeSlider
+            v-model="chimesLevel"
+            accent="gold"
+            aria-label="Soft Evening Chimes volume"
+            @input="pushMix"
+          />
           <strong>{{ chimesLevel }}%</strong>
-        </label>
+        </div>
       </section>
 
       <div class="hv-cabin-foot">
@@ -297,10 +313,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   gap: 0.45rem;
   font-weight: 600;
   color: var(--hv-brand-green);
-}
-
-.hv-slider-row input[type='range'] {
-  accent-color: var(--hv-brand-green);
 }
 
 .hv-slider-row strong {

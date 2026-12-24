@@ -502,16 +502,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 .hv-vis-card {
   display: flex;
   align-items: flex-start;
-  gap: 0.55rem;
-  padding: 0.75rem;
+  gap: 0.65rem;
+  padding: 0.85rem;
   border-radius: var(--hv-radius-sm);
-  border: 1px solid var(--hv-border-light);
+  border: 1.5px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
   cursor: pointer;
+  transition:
+    border-color var(--hv-duration-fast) ease,
+    background-color var(--hv-duration-fast) ease;
+}
+
+.hv-vis-card input[type='radio'] {
+  margin-top: 2px;
+}
+
+.hv-vis-card:hover {
+  border-color: rgba(0, 96, 52, 0.45);
 }
 
 .hv-vis-card--active {
   border-color: var(--hv-brand-green);
-  background: rgba(0, 96, 52, 0.05);
+  background: rgba(0, 96, 52, 0.08);
 }
 
 .hv-vis-card small {

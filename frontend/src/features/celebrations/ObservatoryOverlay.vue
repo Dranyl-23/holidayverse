@@ -497,13 +497,30 @@ onBeforeUnmount(() => {
 .hv-radio-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.75rem;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.35rem 0.85rem;
   border-radius: var(--hv-radius-pill);
-  border: 1px solid var(--hv-border-light);
+  border: 1.5px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  color: var(--hv-ink-body);
   font-size: var(--hv-text-xs);
   font-weight: 600;
   cursor: pointer;
+  transition:
+    border-color var(--hv-duration-fast) ease,
+    background-color var(--hv-duration-fast) ease,
+    color var(--hv-duration-fast) ease;
+}
+
+.hv-radio-chip:hover {
+  border-color: rgba(0, 96, 52, 0.45);
+}
+
+.hv-radio-chip:has(input:checked) {
+  border-color: var(--hv-brand-green);
+  background: rgba(0, 96, 52, 0.09);
+  color: var(--hv-brand-green);
 }
 
 .hv-primary-btn {
