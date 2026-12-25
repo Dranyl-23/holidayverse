@@ -42,6 +42,7 @@ echo "==> [HolidayVerse Backup] ${TIMESTAMP} — dumping database '${DB_DATABASE
 DB_ARCHIVE="${DEST_DIR}/database.sql.gz"
 mysqldump --defaults-extra-file="${MY_CNF}" \
   --single-transaction \
+  --no-tablespaces \
   --quick \
   --routines \
   --triggers \
