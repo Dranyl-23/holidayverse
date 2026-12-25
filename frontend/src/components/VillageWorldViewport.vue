@@ -534,21 +534,61 @@ watch(
   { immediate: true },
 );
 
-watch(isExpanded, () => {
+let mountDeferredObserver: IntersectionObserver | null = null;
+let hasTriggeredMount = false;
+
+function triggerDeferredWorldMount(): void {
+  if (hasTriggeredMount) return;
+  hasTriggeredMount = true;
+  if (mountDeferredObserver) {
+    mountDeferredObserver.disconnect();
+    mountDeferredObserver = null;
+  }
+  void mountWorld();
+}
+
+watch(isExpanded, (expanded) => {
+  worldManager?.setExpandedFullscreen(expanded);
+  if (expanded) {
+    triggerDeferredWorldMount();
+  }
   scheduleCanvasResize();
 });
 
 onMounted(() => {
   syncViewportMetrics();
   showTouchControls.value = isMobileViewport.value;
-  window.addEventListener('resize', syncViewportMetrics);
-  window.addEventListener('orientationchange', syncViewportMetrics);
-  window.visualViewport?.addEventListener('resize', syncViewportMetrics);
+  window.addEventListener('resize', syncViewportMetrics, { passive: true });
+  window.addEventListener('orientationchange', syncViewportMetrics, { passive: true });
+  window.visualViewport?.addEventListener('resize', syncViewportMetrics, { passive: true });
   document.addEventListener('fullscreenchange', onFullscreenChange);
-  void mountWorld();
+
+  // On mobile touch devices, defer heavy Rapier WASM + 3D Village init until the user scrolls near
+  // #village-world so initial hero paint & scrolling stay completely lag-free.
+  if (
+    isMobileViewport.value &&
+    typeof IntersectionObserver !== 'undefined' &&
+    worldFrameRef.value
+  ) {
+    mountDeferredObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          triggerDeferredWorldMount();
+        }
+      },
+      { rootMargin: '260px 0px' },
+    );
+    mountDeferredObserver.observe(worldFrameRef.value);
+  } else {
+    triggerDeferredWorldMount();
+  }
 });
 
 onBeforeUnmount(() => {
+  if (mountDeferredObserver) {
+    mountDeferredObserver.disconnect();
+    mountDeferredObserver = null;
+  }
   setPageScrollLocked(false);
   window.removeEventListener('resize', syncViewportMetrics);
   window.removeEventListener('orientationchange', syncViewportMetrics);
@@ -740,6 +780,7 @@ onBeforeUnmount(() => {
       :has-active-prompt="Boolean(activePrompt)"
       :prompt-action-hint="activePrompt?.actionHint"
       :has-bottom-dock="activeSceneId === 'christmas-village'"
+      :is-expanded="isExpanded"
       :rotated90="isCssLandscapeRotated"
       :compact-landscape="isCompactLandscape"
       :reduced-motion="worldStore.reducedMotion"

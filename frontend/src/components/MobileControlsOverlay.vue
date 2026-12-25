@@ -6,6 +6,7 @@ const props = defineProps<{
   hasActivePrompt: boolean;
   promptActionHint?: string;
   hasBottomDock?: boolean;
+  isExpanded?: boolean;
   rotated90?: boolean;
   compactLandscape?: boolean;
   reducedMotion?: boolean;
@@ -41,6 +42,9 @@ let joyCenterClientX = 0;
 let joyCenterClientY = 0;
 
 let lookPointerId: number | null = null;
+let lookStartClientX = 0;
+let lookStartClientY = 0;
+let lookGestureLocked = false;
 let lastLookClientX = 0;
 let lastLookClientY = 0;
 let lastLookTimeMs = 0;
@@ -222,20 +226,59 @@ function onLookSurfaceDown(ev: PointerEvent): void {
   if (ev.pointerType === 'mouse') return;
   if (lookPointerId !== null) return;
 
-  ev.stopPropagation();
   stopLookInertia();
-  showLookHint.value = false;
 
   lookPointerId = ev.pointerId;
-  isLooking.value = true;
+  lookStartClientX = ev.clientX;
+  lookStartClientY = ev.clientY;
   lastLookClientX = ev.clientX;
   lastLookClientY = ev.clientY;
   lastLookTimeMs = performance.now();
-  (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+
+  if (props.isExpanded) {
+    // Fullscreen mode captures immediately for full 360 horizontal + vertical camera orbiting
+    lookGestureLocked = true;
+    isLooking.value = true;
+    showLookHint.value = false;
+    ev.stopPropagation();
+    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+  } else {
+    // Inline mode yields vertical swipes to native browser page scrolling (touch-action: pan-y)
+    // and only engages horizontal camera orbiting once a clear sideways swipe is detected.
+    lookGestureLocked = false;
+  }
 }
 
 function onLookSurfaceMove(ev: PointerEvent): void {
   if (ev.pointerId !== lookPointerId) return;
+
+  if (!lookGestureLocked) {
+    const totalDx = Math.abs(ev.clientX - lookStartClientX);
+    const totalDy = Math.abs(ev.clientY - lookStartClientY);
+
+    // Yield immediately to native vertical page scroll when vertical motion leads
+    if (totalDy > 8 && totalDy >= totalDx * 0.9) {
+      lookPointerId = null;
+      return;
+    }
+
+    if (totalDx > 8 && totalDx > totalDy * 1.15) {
+      lookGestureLocked = true;
+      isLooking.value = true;
+      showLookHint.value = false;
+      lastLookClientX = ev.clientX;
+      lastLookClientY = ev.clientY;
+      lastLookTimeMs = performance.now();
+      try {
+        (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+      } catch {
+        // Ignore if pointer already released
+      }
+    } else {
+      return;
+    }
+  }
+
   ev.stopPropagation();
 
   const nowMs = performance.now();
@@ -247,7 +290,8 @@ function onLookSurfaceMove(ev: PointerEvent): void {
   lastLookTimeMs = nowMs;
 
   const dx = props.rotated90 ? screenDy : screenDx;
-  const dy = props.rotated90 ? -screenDx : screenDy;
+  // In inline mode, lock vertical look delta to 0 so horizontal swipe feels rock-steady while browsing
+  const dy = props.isExpanded ? (props.rotated90 ? -screenDx : screenDy) : 0;
 
   // Exponentially smoothed release velocity for natural touch-camera momentum
   const instVx = dx / dtMs;
@@ -260,9 +304,17 @@ function onLookSurfaceMove(ev: PointerEvent): void {
 
 function onLookSurfaceUp(ev: PointerEvent): void {
   if (ev.pointerId !== lookPointerId) return;
-  ev.stopPropagation();
+  const wasLocked = lookGestureLocked;
   lookPointerId = null;
+  lookGestureLocked = false;
   isLooking.value = false;
+
+  if (!wasLocked) {
+    stopLookInertia();
+    return;
+  }
+
+  ev.stopPropagation();
 
   // Only coast if finger moved within the last 75ms (holding still before lift stops cleanly)
   if (performance.now() - lastLookTimeMs < 75) {
@@ -300,9 +352,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- Seamless Full-Canvas Touch-Look Surface (zero visual box obstructing the 3D scene) -->
+  <!-- Seamless Full-Canvas Touch-Look Surface (pan-y inline for smooth page scrolling; full 360 in fullscreen) -->
   <div
     class="hv-touch-look-surface"
+    :class="{ 'hv-touch-look-surface--fullscreen': isExpanded }"
     aria-label="Drag anywhere to rotate camera"
     @pointerdown="onLookSurfaceDown"
     @pointermove="onLookSurfaceMove"
@@ -323,7 +376,7 @@ onBeforeUnmount(() => {
       aria-hidden="true"
     >
       <MoveHorizontal :size="13" />
-      <span>Swipe anywhere to look</span>
+      <span>{{ isExpanded ? 'Swipe anywhere to look' : 'Swipe sideways to look · Scroll freely' }}</span>
     </div>
   </Transition>
 
@@ -417,16 +470,20 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Full-screen invisible swipe-to-look layer sits above 3D canvas but below all HUD buttons */
+/* Full-screen invisible swipe-to-look layer: pan-y inline so vertical page scroll never traps fingers */
 .hv-touch-look-surface {
   position: absolute;
   inset: 0;
   z-index: 3;
   pointer-events: auto;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+.hv-touch-look-surface--fullscreen {
+  touch-action: none;
 }
 
 .hv-look-hint {

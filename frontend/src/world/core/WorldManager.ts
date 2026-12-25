@@ -114,6 +114,9 @@ export class WorldManager {
   private isPaused = false;
   private isDocumentHidden = false;
   private isViewportVisible = true;
+  private isPageScrolling = false;
+  private isExpandedFullscreen = false;
+  private scrollResumeTimer: number | null = null;
   private isContextLost = false;
   private isDisposed = false;
 
@@ -150,7 +153,7 @@ export class WorldManager {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.touchAction = 'none';
+    this.renderer.domElement.style.touchAction = 'pan-y';
     this.renderer.domElement.setAttribute('aria-label', 'HolidayVerse 2026 3D Christmas Village');
     this.container.appendChild(this.renderer.domElement);
 
@@ -337,6 +340,16 @@ export class WorldManager {
 
   setCanvasRotated90(rotated: boolean): void {
     this.inputManager.setRotated90(rotated);
+  }
+
+  setExpandedFullscreen(expanded: boolean): void {
+    this.isExpandedFullscreen = expanded;
+    this.renderer.domElement.style.touchAction = expanded ? 'none' : 'pan-y';
+    if (expanded) {
+      this.isPageScrolling = false;
+      this.isViewportVisible = true;
+      this.lastFrameMs = performance.now();
+    }
   }
 
   forceResize(): void {
@@ -728,6 +741,29 @@ export class WorldManager {
       io.observe(this.container);
       this.tracker.trackCleanup(() => io.disconnect());
     }
+
+    // Yield 100% GPU compositor budget to native browser scrolling while user scrolls the page
+    const handlePageScroll = () => {
+      if (this.isExpandedFullscreen) return;
+      this.isPageScrolling = true;
+      if (this.scrollResumeTimer !== null) {
+        window.clearTimeout(this.scrollResumeTimer);
+      }
+      this.scrollResumeTimer = window.setTimeout(() => {
+        this.scrollResumeTimer = null;
+        this.isPageScrolling = false;
+        if (!this.isDisposed) {
+          this.lastFrameMs = performance.now();
+        }
+      }, 130);
+    };
+    this.tracker.trackEventListener(window, 'scroll', handlePageScroll, { passive: true });
+    this.tracker.trackCleanup(() => {
+      if (this.scrollResumeTimer !== null) {
+        window.clearTimeout(this.scrollResumeTimer);
+        this.scrollResumeTimer = null;
+      }
+    });
   }
 
   private disposePostProcessing(): void {
@@ -801,7 +837,12 @@ export class WorldManager {
       if (this.isDisposed) return;
       this.rafId = window.requestAnimationFrame(tick);
 
-      if (this.isDocumentHidden || !this.isViewportVisible || this.isContextLost) {
+      if (
+        this.isDocumentHidden ||
+        !this.isViewportVisible ||
+        this.isPageScrolling ||
+        this.isContextLost
+      ) {
         this.lastFrameMs = nowMs;
         return;
       }

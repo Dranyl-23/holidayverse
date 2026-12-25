@@ -53,10 +53,8 @@ export function probeWebGLCapabilities(doc: Document = document): WebGLCapabilit
     );
 
     let recommendedPreset: QualityPreset = 'high';
-    if (isSoftwareRenderer || maxTextureSize < 4096 || version === 'webgl1') {
+    if (isSoftwareRenderer || maxTextureSize < 4096 || version === 'webgl1' || isMobileLike) {
       recommendedPreset = 'low';
-    } else if (isMobileLike) {
-      recommendedPreset = 'medium';
     }
 
     return {

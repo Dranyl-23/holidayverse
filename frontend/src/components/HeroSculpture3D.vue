@@ -30,7 +30,17 @@ let lastMs = 0;
 let elapsed = 0;
 let isInViewport = true;
 let isDocHidden = false;
+let isPageScrolling = false;
+let scrollResumeTimer: number | null = null;
 let isDisposed = false;
+
+function isCompactTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
+    window.innerWidth <= 820
+  );
+}
 
 // Pointer parallax target & damped current values
 let targetTiltX = 0;
@@ -146,33 +156,47 @@ function createCausticShadowTexture(): THREE.CanvasTexture | null {
   return tracker.trackTexture(tex);
 }
 
-function buildSculpture(targetScene: THREE.Scene): void {
+function buildSculpture(targetScene: THREE.Scene, mobileOptimized: boolean): void {
   sculptureRoot = new THREE.Group();
   targetScene.add(sculptureRoot);
 
-  // Photorealistic fire-polished molten tangerine-amber optical blown glass (Murano look)
+  // Desktop uses full optical refractive transmission; mobile uses single-pass clearcoat molten-glass
+  // shading to avoid double-pass full-screen FBO copies during touch scrolling.
   const blownGlassMaterial = tracker.trackMaterial(
-    new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(0xff9c1a),
-      transmission: 0.96,
-      opacity: 1,
-      transparent: false,
-      roughness: 0.028,
-      metalness: 0.0,
-      ior: 1.56,
-      thickness: 2.35,
-      attenuationColor: new THREE.Color(0xeb3600),
-      attenuationDistance: 0.42,
-      specularIntensity: 1.0,
-      specularColor: new THREE.Color(0xffffff),
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      envMapIntensity: 1.5,
-    }),
+    mobileOptimized
+      ? new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(0xff4e0a),
+          emissive: new THREE.Color(0x521100),
+          emissiveIntensity: 0.42,
+          roughness: 0.06,
+          metalness: 0.06,
+          specularIntensity: 1.0,
+          specularColor: new THREE.Color(0xffffff),
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 1.65,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(0xff9c1a),
+          transmission: 0.96,
+          opacity: 1,
+          transparent: false,
+          roughness: 0.028,
+          metalness: 0.0,
+          ior: 1.56,
+          thickness: 2.35,
+          attenuationColor: new THREE.Color(0xeb3600),
+          attenuationDistance: 0.42,
+          specularIntensity: 1.0,
+          specularColor: new THREE.Color(0xffffff),
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          envMapIntensity: 1.5,
+        }),
   );
 
-  // Smooth-min SDF isosurface meshes (liquid seamless organic fillets, zero seams)
-  const { leftHalf, rightHalf } = createSplitGlassStarGeometries(66);
+  // Lower voxel grid on mobile (44^3 vs 66^3 = 3.4x faster startup with crisp silhouette on small screens)
+  const { leftHalf, rightHalf } = createSplitGlassStarGeometries(mobileOptimized ? 44 : 66);
   tracker.trackGeometry(leftHalf);
   tracker.trackGeometry(rightHalf);
 
@@ -239,13 +263,20 @@ function stopLoop(): void {
 }
 
 function startLoop(): void {
-  if (rafId !== null || isDisposed || props.reducedMotion || !isInViewport || isDocHidden) {
+  if (
+    rafId !== null ||
+    isDisposed ||
+    props.reducedMotion ||
+    !isInViewport ||
+    isDocHidden ||
+    isPageScrolling
+  ) {
     return;
   }
   lastMs = performance.now();
 
   const tick = (nowMs: number) => {
-    if (isDisposed || props.reducedMotion || !isInViewport || isDocHidden) {
+    if (isDisposed || props.reducedMotion || !isInViewport || isDocHidden || isPageScrolling) {
       rafId = null;
       return;
     }
@@ -277,22 +308,24 @@ function initThreeSculpture(): void {
   useVectorFallback.value = false;
 
   try {
+    const mobileOptimized = isCompactTouchDevice();
     const width = Math.max(1, host.clientWidth);
     const height = Math.max(1, host.clientHeight);
 
     renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !mobileOptimized,
       alpha: false,
-      powerPreference: 'high-performance',
+      powerPreference: mobileOptimized ? 'default' : 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.96;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileOptimized ? 1.5 : 2));
     renderer.setSize(width, height);
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
+    renderer.domElement.style.touchAction = 'pan-y';
     host.appendChild(renderer.domElement);
 
     // Match warm page cream (#F8F5F1) natively so optical glass transmission refracts true daylight cream
@@ -317,8 +350,31 @@ function initThreeSculpture(): void {
     warmUnderFill.position.set(0.4, -2.6, 2.6);
     scene.add(warmUnderFill);
 
-    buildSculpture(scene);
+    buildSculpture(scene, mobileOptimized);
     renderSingleFrame();
+
+    // Pause WebGL hero loop during active page scroll so mobile compositor stays locked at 60/120Hz
+    const onScroll = () => {
+      if (!isPageScrolling) {
+        isPageScrolling = true;
+        stopLoop();
+      }
+      if (scrollResumeTimer !== null) {
+        window.clearTimeout(scrollResumeTimer);
+      }
+      scrollResumeTimer = window.setTimeout(() => {
+        scrollResumeTimer = null;
+        isPageScrolling = false;
+        startLoop();
+      }, 130);
+    };
+    tracker.trackEventListener(window, 'scroll', onScroll, { passive: true });
+    tracker.trackCleanup(() => {
+      if (scrollResumeTimer !== null) {
+        window.clearTimeout(scrollResumeTimer);
+        scrollResumeTimer = null;
+      }
+    });
 
     // Automatically pause when scrolled past hero so the 3D Village below gets 100% GPU headroom
     if (typeof IntersectionObserver !== 'undefined' && stageRef.value) {
@@ -530,9 +586,7 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   height: 100%;
-  /* Seamless radial edge blend into #F8F5F1 hero canvas with zero hard frame */
-  -webkit-mask-image: radial-gradient(circle at center, #000 68%, transparent 99%);
-  mask-image: radial-gradient(circle at center, #000 68%, transparent 99%);
+  touch-action: pan-y;
 }
 
 .hv-fallback-sculpture {

@@ -442,9 +442,10 @@ onMounted(() => {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(248, 245, 241, 0.92);
+  background: rgba(248, 245, 241, 0.94);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid rgba(228, 228, 228, 0.7);
+  transform: translateZ(0);
 }
 
 .hv-nav {
@@ -1066,6 +1067,7 @@ onMounted(() => {
   align-items: center;
   gap: var(--hv-space-5);
   width: max-content;
+  will-change: transform;
   animation: hv-marquee 34s linear infinite;
 }
 
@@ -1180,6 +1182,40 @@ onMounted(() => {
 .hv-footer-note {
   font-size: var(--hv-text-sm);
   color: var(--hv-ink-muted);
+}
+
+/* Mobile GPU Scroll Optimization: remove per-frame backdrop blur & skip offscreen layout/paint */
+.hv-emerald-band,
+.hv-section,
+.hv-spotlight {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+}
+
+.hv-world-section,
+.hv-emerald-band,
+.hv-section,
+.hv-spotlight {
+  scroll-margin-top: 5.25rem;
+}
+
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  .hv-nav-wrap {
+    background: rgba(248, 245, 241, 0.98);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .hv-card-glass {
+    background: rgba(9, 54, 34, 0.88);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .hv-emerald-band,
+  .hv-spotlight {
+    box-shadow: 0 12px 28px rgba(3, 40, 23, 0.14);
+  }
 }
 
 /* Responsive Breakpoints (Tablets, Phones & Compact Screens) */

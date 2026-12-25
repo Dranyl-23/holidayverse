@@ -8,6 +8,13 @@ html {
   scroll-behavior: smooth;
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 96, 52, 0.34) var(--hv-bg-cream);
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -116,6 +123,11 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+a,
+button {
+  touch-action: manipulation;
 }
 
 button {
