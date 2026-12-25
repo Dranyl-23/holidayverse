@@ -14,6 +14,8 @@
 | [infra/nginx/holidayverse.conf](file:///d:/Coding%20Files/HolidayVerse/infra/nginx/holidayverse.conf) | Production Nginx vhost (TLS 1.2/1.3, HTTP→HTTPS 301, `.wasm`/`.glb`/`.gltf`/`.ktx2` MIME types, Gzip, rate-limit backstop, `location = /index.php { internal; }`, `/storage/` & dotfile blocks) | Authored (LF verified; run `nginx -t` on target VPS) |
 | [infra/nginx/snippets/security-headers.conf](file:///d:/Coding%20Files/HolidayVerse/infra/nginx/snippets/security-headers.conf) | Reusable OWASP header snippet (HSTS, `nosniff`, `DENY`, `CORP: same-origin`, CSP with `'wasm-unsafe-eval'`) included across `Cache-Control` locations | Authored (LF verified) |
 | [infra/php/holidayverse-fpm.ini](file:///d:/Coding%20Files/HolidayVerse/infra/php/holidayverse-fpm.ini) | Production PHP-FPM hardening (`expose_php=Off`, `display_errors=Off`, `upload_max_filesize=6M`, OPcache tuned for atomic releases) | Authored (LF verified) |
+| [infra/php/holidayverse-pool-1gb.conf](file:///d:/Coding%20Files/HolidayVerse/infra/php/holidayverse-pool-1gb.conf) | Low-memory PHP-FPM `pm = ondemand` pool override (`max_children = 6`, `process_idle_timeout = 15s`) for 1 GiB RAM VPS hosts | Authored (LF verified) |
+| [infra/mysql/holidayverse-1gb.cnf](file:///d:/Coding%20Files/HolidayVerse/infra/mysql/holidayverse-1gb.cnf) | Low-memory MySQL 8.0 tuning (`innodb_buffer_pool_size = 128M`, `performance_schema = OFF`, `mysqlx = OFF`, loopback-only) for 1 GiB RAM VPS hosts | Authored (LF verified) |
 | [infra/supervisor/holidayverse-worker.conf](file:///d:/Coding%20Files/HolidayVerse/infra/supervisor/holidayverse-worker.conf) | Supervisor daemon pool for `php artisan queue:work` | Authored (LF verified) |
 | [infra/cron/holidayverse-scheduler](file:///d:/Coding%20Files/HolidayVerse/infra/cron/holidayverse-scheduler) | 1-minute Laravel scheduler (`holidayverse:prune-retention` daily 03:30 `Asia/Manila`) + daily 02:30 `Asia/Manila` backup job | Authored (LF verified) |
 | [infra/scripts/deploy.sh](file:///d:/Coding%20Files/HolidayVerse/infra/scripts/deploy.sh) | Atomic symlink release deployment with pre-deploy backup, PHP extension check (`gd`/`intl`), migrations, caching, reload, health probe & auto-rollback trap | `bash -n` PASSED (LF verified) |
@@ -29,13 +31,14 @@
 1. **System Packages:**
    - Nginx (`>= 1.24`), Certbot (`python3-certbot-nginx`), Supervisor, `curl`, `git`, `openssl`, `gzip`, `rclone` (for off-host backups).
    - **Node.js `22 LTS`** (for frontend builds) and **Composer `>= 2.7`**.
-   - **PHP `8.4-fpm` & CLI** with mandatory extensions:
+   - **PHP `8.3-fpm` (Ubuntu 24.04 stock `apt`, satisfies `composer.json` `^8.3`) or `8.4-fpm`** with mandatory extensions:
      ```bash
-     sudo apt install -y php8.4-fpm php8.4-cli php8.4-mysql php8.4-mbstring \
-       php8.4-xml php8.4-curl php8.4-zip php8.4-gd php8.4-intl php8.4-bcmath
+     # Stock Ubuntu 24.04 (no PPA needed):
+     sudo apt install -y php8.3-fpm php8.3-cli php8.3-mysql php8.3-mbstring \
+       php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-intl php8.3-bcmath
      php -m | grep -iE 'pdo_mysql|gd|intl|fileinfo|exif|mbstring|openssl'
      ```
-     *(Enabling `php8.4-gd` resolves `TD-03` on production and activates EXIF-stripped Memory Lane photo uploads automatically.)*
+     *(If using stock PHP 8.3 on Ubuntu 24.04, update `php8.4-fpm.sock` → `php8.3-fpm.sock` in `/etc/nginx/sites-available/holidayverse.conf`; `deploy.sh` and `rollback.sh` auto-detect `php8.3-fpm` or `php8.4-fpm` automatically. Enabling `gd` resolves `TD-03` on production and activates EXIF-stripped Memory Lane photo uploads automatically.)*
    - **MySQL `8.0`** listening strictly on `127.0.0.1:3306` (never exposed publicly on `0.0.0.0`).
 
 2. **Least-Privilege MySQL 8.0 Database & User:**
@@ -151,3 +154,32 @@ If the failed release applied an irreversible schema change, immediately restore
 5. Verify **New Year's Observatory** countdown matches authoritative `Asia/Manila` (`UTC+8`) even if device clock is offset by 1 hour.
 6. Inspect `/var/log/nginx/holidayverse.error.log`, `holidayverse.json.log`, and `supervisorctl status` for zero fatal errors.
 7. Run `infra/scripts/backup.sh` and `infra/scripts/restore-drill.sh` on the VPS and record off-host sync confirmation.
+
+---
+
+## 9. Low-Memory (1 GiB RAM) Ubuntu 24.04 VPS Tuning (e.g., Azure `Standard B2ats v2`)
+
+When deploying on a 1 GiB RAM VPS, apply these lightweight overrides **before** running your first `npm run build` / `deploy.sh` so the host stays well below memory limits (~450–550 MB resident RAM):
+
+```bash
+# 1. Create a persistent 2 GB swapfile (prevents Vite / Composer OOM during deploys)
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+
+# 2. Apply low-RAM MySQL 8.0 override (~150 MB mysqld footprint)
+sudo cp infra/mysql/holidayverse-1gb.cnf /etc/mysql/mysql.conf.d/99-holidayverse-1gb.cnf
+sudo systemctl restart mysql
+
+# 3. Apply on-demand PHP-FPM pool override (replace 8.3 with 8.4 if using PHP 8.4)
+sudo cp infra/php/holidayverse-fpm.ini /etc/php/8.3/fpm/conf.d/99-holidayverse.ini
+sudo cp infra/php/holidayverse-pool-1gb.conf /etc/php/8.3/fpm/pool.d/zz-holidayverse-1gb.conf
+sudo systemctl restart php8.3-fpm
+
+# 4. Verify healthy memory & swap headroom
+free -h && df -h
+```
+
+`deploy.sh` automatically caps Node (`NODE_OPTIONS=--max-old-space-size=1024`) and Composer (`COMPOSER_MEMORY_LIMIT=768M`), warns if swap is missing on `<= 1.5 GiB` RAM hosts, auto-detects `php8.3-fpm` or `php8.4-fpm`, and keeps the latest `3` releases to conserve OS disk space.

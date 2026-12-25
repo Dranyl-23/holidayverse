@@ -44,8 +44,9 @@ env_code="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/.env")"
 storage_code="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/storage/")"
 [[ "${storage_code}" == "403" || "${storage_code}" == "404" ]] && pass "/storage/ blocked (${storage_code})" || fail "/storage/ exposed (${storage_code})"
 
-# 6. Brand icon & manifest delivery
+# 6. Brand icon, OG social preview card & manifest delivery
 curl -fsSI "${BASE_URL}/favicon.svg" | grep -qi "image/svg+xml" && pass "/favicon.svg served as image/svg+xml" || fail "/favicon.svg MIME mismatch"
+curl -fsSI "${BASE_URL}/og-card.png" | grep -qi "image/png" && pass "/og-card.png served as image/png" || fail "/og-card.png MIME mismatch"
 curl -fsSI "${BASE_URL}/site.webmanifest" | grep -qi "200" && pass "/site.webmanifest reachable" || fail "/site.webmanifest failed"
 
 echo "==> All automated production smoke checks PASSED."

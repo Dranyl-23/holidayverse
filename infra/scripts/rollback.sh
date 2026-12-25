@@ -4,10 +4,18 @@
 set -euo pipefail
 
 APP_ROOT="${APP_ROOT:-/var/www/holidayverse}"
+SHARED_DIR="${APP_ROOT}/shared"
 RELEASES_DIR="${APP_ROOT}/releases"
 CURRENT_LINK="${APP_ROOT}/current"
-PHP_FPM_SERVICE="${PHP_FPM_SERVICE:-php8.4-fpm}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1/api/v1/health}"
+PHP_FPM_SERVICE="${PHP_FPM_SERVICE:-}"
+
+if [[ -z "${PHP_FPM_SERVICE}" ]]; then
+  if systemctl list-unit-files --type=service 2>/dev/null | grep -q '^php8\.4-fpm\.service'; then
+    PHP_FPM_SERVICE="php8.4-fpm"
+  else
+    PHP_FPM_SERVICE="php8.3-fpm"
+  fi
+fi
 
 CURRENT_TARGET=""
 if [[ -L "${CURRENT_LINK}" ]]; then
@@ -39,7 +47,12 @@ popd >/dev/null
 
 sudo systemctl reload "${PHP_FPM_SERVICE}"
 
-echo "==> Checking health endpoint after rollback..."
-curl --fail --silent --show-error --max-time 10 "${HEALTH_URL}" | grep -q '"status":"ok"'
+APP_HOST="$(grep '^APP_URL=' "${SHARED_DIR}/.env" | head -n1 | sed 's|APP_URL=https\?://||;s|/.*||;s|\r$||')"
+HEALTH_URL="${HEALTH_URL:-https://${APP_HOST}/api/v1/health}"
+
+echo "==> Checking health endpoint after rollback (${HEALTH_URL})..."
+curl --fail --silent --show-error --max-time 10 \
+  --resolve "${APP_HOST}:443:127.0.0.1" \
+  "${HEALTH_URL}" | grep -q '"status":"ok"'
 echo "==> Rollback to ${TARGET_ID} completed and verified."
 echo "NOTE: If the failed release executed a destructive DB migration, restore the pre-deploy backup via restore-drill.sh / mysql."

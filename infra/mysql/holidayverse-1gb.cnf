@@ -1,0 +1,24 @@
+# HolidayVerse 2026 — MySQL 8.0 Low-Memory Tuning (1 GiB RAM VPS, e.g., Azure B2ats v2)
+# Install to: /etc/mysql/mysql.conf.d/99-holidayverse-1gb.cnf
+# Apply with: sudo systemctl restart mysql
+
+[mysqld]
+# Never expose MySQL publicly
+bind-address = 127.0.0.1
+mysqlx = OFF
+
+# Disable performance_schema on 1 GiB VMs (saves ~150-250 MB resident RAM)
+performance_schema = OFF
+
+# Lean InnoDB memory footprint sized for HolidayVerse's schema (~140-180 MB total mysqld RSS)
+innodb_buffer_pool_size = 128M
+innodb_log_buffer_size = 8M
+innodb_flush_method = O_DIRECT
+
+# Bounded connection & per-thread buffers to prevent memory spikes
+max_connections = 50
+table_open_cache = 256
+tmp_table_size = 16M
+max_heap_table_size = 16M
+sort_buffer_size = 256K
+join_buffer_size = 256K

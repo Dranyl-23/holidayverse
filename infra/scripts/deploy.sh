@@ -6,9 +6,21 @@ set -euo pipefail
 APP_ROOT="${APP_ROOT:-/var/www/holidayverse}"
 REPO_URL="${REPO_URL:-https://github.com/Dranyl-23/holidayverse.git}"
 GIT_REF="${1:-main}"
-KEEP_RELEASES="${KEEP_RELEASES:-5}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1/api/v1/health}"
-PHP_FPM_SERVICE="${PHP_FPM_SERVICE:-php8.4-fpm}"
+KEEP_RELEASES="${KEEP_RELEASES:-3}"
+PHP_FPM_SERVICE="${PHP_FPM_SERVICE:-}"
+
+# Auto-detect installed PHP-FPM service (supports Ubuntu 24.04 stock PHP 8.3 or PPA PHP 8.4)
+if [[ -z "${PHP_FPM_SERVICE}" ]]; then
+  if systemctl list-unit-files --type=service 2>/dev/null | grep -q '^php8\.4-fpm\.service'; then
+    PHP_FPM_SERVICE="php8.4-fpm"
+  else
+    PHP_FPM_SERVICE="php8.3-fpm"
+  fi
+fi
+
+# Bound Node/Vite & Composer heap safely on 1 GiB RAM VPS instances (with swapfile active)
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1024}"
+export COMPOSER_MEMORY_LIMIT="${COMPOSER_MEMORY_LIMIT:-768M}"
 
 SHARED_DIR="${APP_ROOT}/shared"
 RELEASES_DIR="${APP_ROOT}/releases"
@@ -26,6 +38,15 @@ echo "==> [HolidayVerse Deploy] Release ${RELEASE_ID} (ref: ${GIT_REF})"
 if [[ ! -f "${SHARED_DIR}/.env" ]]; then
   echo "ERROR: ${SHARED_DIR}/.env does not exist. Provision production secrets before deploying." >&2
   exit 1
+fi
+
+# Guard low-RAM VPS hosts (<= 1.5 GiB) against OOM during Vite/Composer builds
+if [[ -r /proc/meminfo ]]; then
+  TOTAL_RAM_KB="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+  TOTAL_SWAP_KB="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)"
+  if [[ "${TOTAL_RAM_KB:-0}" -lt 1600000 && "${TOTAL_SWAP_KB:-0}" -lt 524288 ]]; then
+    echo "WARNING: Host has <1.6 GiB RAM and <512 MiB swap. Add a 2 GB /swapfile before building to avoid OOM." >&2
+  fi
 fi
 
 # 1. Pre-deploy backup snapshot (mandatory before schema migrations)
@@ -96,8 +117,13 @@ ln -sfn "${RELEASE_DIR}" "${CURRENT_LINK}"
 sudo systemctl reload "${PHP_FPM_SERVICE}"
 php "${CURRENT_LINK}/backend/artisan" queue:restart || true
 
+APP_HOST="$(grep '^APP_URL=' "${SHARED_DIR}/.env" | head -n1 | sed 's|APP_URL=https\?://||;s|/.*||;s|\r$||')"
+HEALTH_URL="${HEALTH_URL:-https://${APP_HOST}/api/v1/health}"
+
 echo "==> Verifying live health endpoint (${HEALTH_URL})..."
-curl --fail --silent --show-error --max-time 10 -H "Host: $(grep '^APP_URL=' "${SHARED_DIR}/.env" | sed 's|APP_URL=https\?://||;s|/.*||')" "${HEALTH_URL}" | grep -q '"status":"ok"'
+curl --fail --silent --show-error --max-time 10 \
+  --resolve "${APP_HOST}:443:127.0.0.1" \
+  "${HEALTH_URL}" | grep -q '"status":"ok"'
 
 trap - ERR
 
