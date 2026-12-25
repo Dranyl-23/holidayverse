@@ -43,36 +43,40 @@ const emit = defineEmits<{
   left: 50%;
   bottom: 4.5rem;
   transform: translateX(-50%);
-  z-index: 6;
+  z-index: 7;
   pointer-events: auto;
   max-width: calc(100% - 2rem);
 }
 
+/* On touch devices, anchor prompt neatly below top HUD so it never covers the traveler or desk */
 .hv-prompt-wrap--touch {
-  bottom: 12.25rem;
+  top: 6.75rem;
+  bottom: auto;
 }
 
 .hv-prompt-wrap--landscape {
-  bottom: 3.55rem;
+  top: 3.7rem;
+  bottom: auto;
 }
 
 .hv-prompt-wrap--landscape .hv-prompt-pill {
-  min-height: 38px;
-  padding: 0.35rem 0.95rem;
+  min-height: 36px;
+  padding: 0.32rem 0.9rem;
 }
 
 .hv-prompt-wrap--landscape .hv-prompt-text strong {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   white-space: nowrap;
 }
 
 .hv-prompt-wrap--touch .hv-prompt-pill {
-  min-height: 42px;
-  padding: 0.45rem 1.05rem;
+  min-height: 38px;
+  padding: 0.38rem 0.95rem;
+  background: rgba(3, 40, 23, 0.84);
 }
 
 .hv-prompt-wrap--touch .hv-prompt-text strong {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 

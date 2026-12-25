@@ -84,4 +84,22 @@ describe('InputManager', () => {
 
     input.dispose();
   });
+
+  it('activates virtual sprint from outer mobile thumbstick ring and clears cleanly on blur', () => {
+    const canvas = document.createElement('canvas');
+    const input = new InputManager();
+    input.attach(canvas);
+
+    input.setVirtualJoystick(0, 0.95, true);
+    const sprinting = input.sampleFrame();
+    expect(sprinting.moveY).toBeGreaterThan(0.9);
+    expect(sprinting.sprintHeld).toBe(true);
+
+    window.dispatchEvent(new Event('blur'));
+    const cleared = input.sampleFrame();
+    expect(cleared.moveY).toBe(0);
+    expect(cleared.sprintHeld).toBe(false);
+
+    input.dispose();
+  });
 });

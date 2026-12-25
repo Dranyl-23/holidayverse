@@ -406,8 +406,8 @@ function onSwitchTo2D(): void {
   emit('open-2d-map');
 }
 
-function onJoystickMove(x: number, y: number): void {
-  worldManager?.setVirtualJoystick(x, y);
+function onJoystickMove(x: number, y: number, sprint = false): void {
+  worldManager?.setVirtualJoystick(x, y, sprint);
 }
 
 function onTouchLookDelta(dx: number, dy: number): void {
@@ -727,7 +727,7 @@ onBeforeUnmount(() => {
       @activate="onTriggerInteract"
     />
 
-    <!-- Mobile Dual-Thumb Virtual Joystick & Touch Camera Controls -->
+    <!-- Mobile Dual-Thumb Virtual Joystick & Seamless Touch Camera Controls -->
     <MobileControlsOverlay
       v-if="
         showTouchControls &&
@@ -739,8 +739,10 @@ onBeforeUnmount(() => {
       "
       :has-active-prompt="Boolean(activePrompt)"
       :prompt-action-hint="activePrompt?.actionHint"
+      :has-bottom-dock="activeSceneId === 'christmas-village'"
       :rotated90="isCssLandscapeRotated"
       :compact-landscape="isCompactLandscape"
+      :reduced-motion="worldStore.reducedMotion"
       @joystick-move="onJoystickMove"
       @look-delta="onTouchLookDelta"
       @interact="onTriggerInteract"
@@ -923,7 +925,7 @@ onBeforeUnmount(() => {
             </div>
             <div>
               <dt>Look Around</dt>
-              <dd>Click &amp; drag on screen (or touch Look Pad)</dd>
+              <dd>Drag or swipe anywhere on the 3D screen</dd>
             </div>
             <div>
               <dt>Visit / Jump</dt>
@@ -1026,7 +1028,7 @@ onBeforeUnmount(() => {
   top: 1.25rem;
   left: 1.25rem;
   right: 1.25rem;
-  z-index: 5;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
@@ -1246,7 +1248,7 @@ onBeforeUnmount(() => {
   left: 1.25rem;
   right: 1.25rem;
   bottom: 1.25rem;
-  z-index: 5;
+  z-index: 6;
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -1565,27 +1567,27 @@ onBeforeUnmount(() => {
 
   .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-actions {
     width: 100%;
-    flex-wrap: wrap;
-    gap: 0.4rem;
+    flex-wrap: nowrap;
+    gap: 0.32rem;
   }
 
   .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn {
-    min-height: 38px;
-    padding: 0.35rem 0.75rem;
-    font-size: 0.76rem;
-    gap: 0.35rem;
+    min-height: 36px;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.74rem;
+    gap: 0.3rem;
   }
 
   .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn--settings {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     padding: 0;
     margin-left: auto;
   }
 
   .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn--icon {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     padding: 0;
   }
 

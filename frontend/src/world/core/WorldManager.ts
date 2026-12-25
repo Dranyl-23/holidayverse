@@ -319,8 +319,8 @@ export class WorldManager {
   }
 
   // Mobile & accessible UI input hooks
-  setVirtualJoystick(x: number, y: number): void {
-    this.inputManager.setVirtualJoystick(x, y);
+  setVirtualJoystick(x: number, y: number, sprint = false): void {
+    this.inputManager.setVirtualJoystick(x, y, sprint);
   }
 
   addTouchLookDelta(dx: number, dy: number): void {

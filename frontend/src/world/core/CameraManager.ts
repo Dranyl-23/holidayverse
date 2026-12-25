@@ -31,6 +31,8 @@ export class CameraManager {
   private mode: CameraMode = 'follow';
   private yaw = 0; // Looking North (-Z) from behind the player
   private pitch = 0.08;
+  private targetYaw = 0;
+  private targetPitch = 0.08;
   private desiredDistance = DEFAULT_BOOM_DISTANCE;
   private currentDistance = DEFAULT_BOOM_DISTANCE;
   private reducedMotion = false;
@@ -70,6 +72,8 @@ export class CameraManager {
     this.mode = 'follow';
     this.yaw = yaw;
     this.pitch = this.clampPitch(pitch);
+    this.targetYaw = this.yaw;
+    this.targetPitch = this.pitch;
     this.desiredDistance = DEFAULT_BOOM_DISTANCE;
     this.currentDistance = DEFAULT_BOOM_DISTANCE;
     this.smoothedPivot.set(
@@ -89,9 +93,18 @@ export class CameraManager {
       return;
     }
 
-    // Apply clamped look input
-    this.yaw += input.lookX;
-    this.pitch = this.clampPitch(this.pitch - input.lookY);
+    // Apply clamped look input into smoothed yaw/pitch targets for buttery touch & mouse orbiting
+    this.targetYaw += input.lookX;
+    this.targetPitch = this.clampPitch(this.targetPitch - input.lookY);
+
+    if (this.reducedMotion || dt <= 0) {
+      this.yaw = this.targetYaw;
+      this.pitch = this.targetPitch;
+    } else {
+      const lookEase = 1 - Math.exp(-22 * dt);
+      this.yaw += (this.targetYaw - this.yaw) * lookEase;
+      this.pitch += (this.targetPitch - this.pitch) * lookEase;
+    }
 
     // Frame-rate-independent pivot smoothing
     const targetPivotX = playerPosition.x;
@@ -170,6 +183,8 @@ export class CameraManager {
     if (snapshot) {
       this.yaw = snapshot.yaw;
       this.pitch = this.clampPitch(snapshot.pitch);
+      this.targetYaw = this.yaw;
+      this.targetPitch = this.pitch;
       this.desiredDistance = snapshot.distance;
     }
 

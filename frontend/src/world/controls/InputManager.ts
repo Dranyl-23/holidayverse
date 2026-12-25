@@ -38,6 +38,7 @@ export class InputManager {
 
   private virtualMoveX = 0;
   private virtualMoveY = 0;
+  private virtualSprint = false;
   private pendingLookX = 0;
   private pendingLookY = 0;
   private jumpQueued = false;
@@ -159,10 +160,11 @@ export class InputManager {
     return this.controlsLocked;
   }
 
-  setVirtualJoystick(x: number, y: number): void {
+  setVirtualJoystick(x: number, y: number, sprint = false): void {
     if (this.controlsLocked) {
       this.virtualMoveX = 0;
       this.virtualMoveY = 0;
+      this.virtualSprint = false;
       return;
     }
     const clampedX = Math.max(-1, Math.min(1, x));
@@ -175,12 +177,13 @@ export class InputManager {
       this.virtualMoveX = clampedX;
       this.virtualMoveY = clampedY;
     }
+    this.virtualSprint = sprint && mag > 0.1;
   }
 
   addTouchLookDelta(dxPixels: number, dyPixels: number): void {
     if (this.controlsLocked) return;
-    this.pendingLookX -= dxPixels * 0.0055;
-    this.pendingLookY -= dyPixels * 0.0042;
+    this.pendingLookX -= dxPixels * 0.0062;
+    this.pendingLookY -= dyPixels * 0.0046;
   }
 
   triggerInteract(): void {
@@ -201,6 +204,7 @@ export class InputManager {
     this.heldKeys.clear();
     this.virtualMoveX = 0;
     this.virtualMoveY = 0;
+    this.virtualSprint = false;
     this.pendingLookX = 0;
     this.pendingLookY = 0;
     this.jumpQueued = false;
@@ -246,7 +250,10 @@ export class InputManager {
       moveY,
       lookX: this.pendingLookX,
       lookY: this.pendingLookY,
-      sprintHeld: this.heldKeys.has('ShiftLeft') || this.heldKeys.has('ShiftRight'),
+      sprintHeld:
+        this.heldKeys.has('ShiftLeft') ||
+        this.heldKeys.has('ShiftRight') ||
+        this.virtualSprint,
       jumpPressed: this.jumpQueued,
       interactPressed: this.interactQueued,
       pausePressed,
