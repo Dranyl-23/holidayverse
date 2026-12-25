@@ -32,6 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
         }
 
         $middleware->statefulApi();
+        $middleware->redirectGuestsTo(
+            fn (Request $request): ?string => $request->is('api/*') ? null : '/admin',
+        );
         $middleware->api(append: [
             SecurityHeadersMiddleware::class,
         ]);

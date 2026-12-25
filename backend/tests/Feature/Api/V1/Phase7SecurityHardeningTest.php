@@ -173,4 +173,13 @@ final class Phase7SecurityHardeningTest extends TestCase
 
         $this->assertSame(ModerationStatus::Pending->value, $res->json('data.moderation_status'));
     }
+
+    public function test_unauthenticated_api_admin_route_returns_401_even_without_json_accept_header(): void
+    {
+        // Plain curl or direct browser visits sending Accept: */* must receive 401 JSON (never 500 Route [login] not defined)
+        $res = $this->get('/api/v1/admin/me', ['Accept' => '*/*']);
+
+        $res->assertStatus(401)
+            ->assertJsonPath('error.code', 'UNAUTHENTICATED');
+    }
 }
