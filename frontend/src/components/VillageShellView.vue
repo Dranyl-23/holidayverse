@@ -381,11 +381,11 @@ onMounted(() => {
         </p>
       </section>
 
-      <!-- Uppercase Evergreen Marquee Ticker (controlled cleanly by Gentle Motion preference) -->
+      <!-- Uppercase Evergreen Marquee Ticker (always sleek single-row; slows calmly under Gentle Motion) -->
       <section class="hv-marquee-wrap" aria-label="HolidayVerse destinations ticker">
         <div
           class="hv-marquee-track"
-          :class="{ 'hv-marquee-track--static': worldStore.reducedMotion }"
+          :class="{ 'hv-marquee-track--gentle': worldStore.reducedMotion }"
         >
           <div class="hv-marquee-group">
             <span
@@ -397,7 +397,7 @@ onMounted(() => {
               <span class="hv-marquee-star" aria-hidden="true">*</span>
             </span>
           </div>
-          <div v-if="!worldStore.reducedMotion" class="hv-marquee-group" aria-hidden="true">
+          <div class="hv-marquee-group" aria-hidden="true">
             <span
               v-for="label in marqueeDestinations"
               :key="`b-${label}`"
@@ -1101,10 +1101,10 @@ onMounted(() => {
   align-items: center;
   width: max-content;
   will-change: transform;
-  animation: hv-marquee 32s linear infinite;
+  animation: hv-marquee 30s linear infinite;
 }
 
-.hv-marquee-wrap:hover .hv-marquee-track:not(.hv-marquee-track--static) {
+.hv-marquee-wrap:hover .hv-marquee-track {
   animation-play-state: paused;
 }
 
@@ -1116,19 +1116,8 @@ onMounted(() => {
   padding-right: var(--hv-space-5);
 }
 
-.hv-marquee-track--static {
-  animation: none;
-  width: 100%;
-  justify-content: center;
-}
-
-.hv-marquee-track--static .hv-marquee-group {
-  flex-shrink: 1;
-  width: 100%;
-  flex-wrap: wrap;
-  justify-content: center;
-  padding-right: 0;
-  row-gap: var(--hv-space-3);
+.hv-marquee-track--gentle {
+  animation-duration: 85s;
 }
 
 @keyframes hv-marquee {
