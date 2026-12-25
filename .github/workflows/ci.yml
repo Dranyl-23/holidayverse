@@ -25,6 +25,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:unit
       - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
 
   backend:
     name: Backend (Laravel + PHP + SQLite/MySQL)
@@ -44,3 +45,4 @@ jobs:
       - run: php artisan key:generate
       - run: vendor/bin/pint --test
       - run: php artisan test
+      - run: composer audit

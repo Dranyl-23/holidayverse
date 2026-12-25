@@ -1,0 +1,11 @@
+# HolidayVerse 2026 — Production Cron Schedule
+# Install to: /etc/cron.d/holidayverse (chmod 0644, owned by root:root)
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+# 1. Laravel Task Scheduler (executes daily holidayverse:prune-retention at 03:30 Asia/Manila)
+* * * * * www-data cd /var/www/holidayverse/current/backend && php artisan schedule:run >> /dev/null 2>&1
+
+# 2. Automated Encrypted Daily Database & Private Media Backup (18:30 UTC = 02:30 Asia/Manila)
+30 18 * * * root /var/www/holidayverse/current/infra/scripts/backup.sh >> /var/log/holidayverse/backup.log 2>&1

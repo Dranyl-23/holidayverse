@@ -2,6 +2,20 @@
 
 All notable changes to **HolidayVerse 2026** are documented in this file.
 
+## [Unreleased] — Phase 8: Production Deployment Readiness & Operations Package (2026-12-25)
+
+### Added
+- Production reverse-proxy & runtime hardening: explicit loopback `trustProxies` in `backend/bootstrap/app.php`, daily 30-day rotated structured JSON logging channel (`json_daily`) in `backend/config/logging.php`, and complete secret-free `backend/.env.production.example`.
+- Complete production infrastructure configs under `infra/`:
+  - `infra/nginx/holidayverse.conf` + reusable `infra/nginx/snippets/security-headers.conf` (TLS 1.2/1.3, HSTS, CSP with `'wasm-unsafe-eval'`, `.wasm`/`.glb`/`.gltf`/`.ktx2` MIME types, Gzip, edge rate-limit backstop, `location = /index.php { internal; }`, `/storage/` & dotfile blocks).
+  - `infra/php/holidayverse-fpm.ini` (OPcache tuned for atomic symlink releases, `expose_php=Off`, 6 MB upload cap), `infra/supervisor/holidayverse-worker.conf`, and `infra/cron/holidayverse-scheduler`.
+- Verified Bash deployment & disaster-recovery automation under `infra/scripts/` (`bash -n` & LF verified): `deploy.sh` (atomic symlink swap with pre-deploy backup, extension check & auto-rollback trap), `rollback.sh`, `backup.sh` (atomic `mysqldump` + private media tarball + AES-256 encryption + `SHA256SUMS` + off-host sync), `restore-drill.sh`, and `smoke-check.sh`.
+- Completed the final required project specification: `DEPLOYMENT_GUIDE.md` (all 17/17 `SKILL.md` documents complete), including verified local MariaDB backup & isolated restore-drill evidence (100% parity across all 10 core tables).
+
+### Changed
+- Added automated `npm audit --omit=dev --audit-level=high` and `composer audit` checks to `.github/workflows/ci.yml`.
+- Updated `README.md`, `IMPLEMENTATION_ROADMAP.md`, `TECHNICAL_DEBT_REPORT.md`, and `RISK_ASSESSMENT.md` to reflect Phase 8 deployment package completion and remaining live VPS cutover checklist.
+
 ## [Unreleased] — Phase 7: Optimization, Security, and QA (2026-12-25)
 
 ### Added

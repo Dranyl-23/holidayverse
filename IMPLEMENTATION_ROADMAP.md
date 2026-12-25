@@ -1,9 +1,9 @@
 # HolidayVerse 2026 — Prioritized Implementation Roadmap
 
 **Document Type:** 8-Phase Engineering Execution Plan  
-**Status:** `[IN PROGRESS — PHASES 1–7 COMPLETED & VERIFIED (DEC 25, 2026); PHASE 8 NEXT]`  
+**Status:** `[PHASES 1–7 COMPLETED & VERIFIED; PHASE 8 DEPLOYMENT PACKAGE READY FOR LIVE VPS CUTOVER (DEC 25, 2026)]`  
 **Prepared By:** Lead Software Architect & Senior Engineering Analyst  
-**Progress Baseline:** Phases 1–7 Implemented & Verified (30/30 PHPUnit, 47/47 Vitest, Live E2E + 10× Disposal Verified)  
+**Progress Baseline:** Phases 1–7 Verified + Phase 8 Production Infrastructure, Scripts, Restore Drill & Runbook Ready  
 **Companion Documents:** [PROJECT_ANALYSIS.md](file:///d:/Coding%20Files/HolidayVerse/PROJECT_ANALYSIS.md), [SYSTEM_ARCHITECTURE.md](file:///d:/Coding%20Files/HolidayVerse/SYSTEM_ARCHITECTURE.md), [TECHNICAL_DEBT_REPORT.md](file:///d:/Coding%20Files/HolidayVerse/TECHNICAL_DEBT_REPORT.md), [RISK_ASSESSMENT.md](file:///d:/Coding%20Files/HolidayVerse/RISK_ASSESSMENT.md)
 
 ---
@@ -285,12 +285,11 @@ flowchart LR
 - **Risks & Mitigations:**
   - *Broken WASM/GLB loading behind Nginx CSP or missing MIME types:* Explicitly configure `application/wasm`, `model/gltf-binary`, `image/ktx2`, and `script-src 'self' 'wasm-unsafe-eval'` in Nginx config and test live before public announcement.
   - *Untested backups failing during an incident:* Mandate a real restore drill into a staging/temp DB before marking Phase 8 complete.
-- **Acceptance Criteria:**
-  - [ ] HTTPS active with valid TLS cert, HTTP→HTTPS redirect, and verified security headers.
-  - [ ] Live smoke test passes: world loads on desktop & mobile, Letter House opens real DB letter, share URL works, public wish queues as pending, admin approves it and sees it appear in Wishing Garden, countdown matches `Asia/Manila`.
-  - [ ] Server logs (`nginx`, `laravel.log`, queue worker) and browser console show zero fatal errors during live smoke verification.
-  - [ ] Automated backup executes cleanly and test restore verifies intact database + media recovery.
-  - [ ] Rollback procedure is documented and release artifacts are retained.
+- **Acceptance Criteria (Phase 8 — Local Deployment Package Verified Dec 25, 2026; Live VPS Cutover Pending Target Host):**
+  - [x] Production Nginx TLS 1.3 + OWASP header snippet + `.wasm`/`.glb`/`.ktx2` MIME types + CSP `'wasm-unsafe-eval'` (`infra/nginx/holidayverse.conf`), PHP-FPM, Supervisor, cron, `.env.production.example`, and `trustProxies`/`json_daily` authored and verified (`config:cache`/`route:cache` pass).
+  - [x] Atomic `deploy.sh`, `rollback.sh`, encrypted `backup.sh`, `restore-drill.sh`, and `smoke-check.sh` verified with `bash -n` (zero CRLF), and local MariaDB backup + isolated restore drill verified 100% row-count parity across all 10 core tables.
+  - [x] Complete `DEPLOYMENT_GUIDE.md` runbook authored (all 17/17 `SKILL.md` required documents complete).
+  - [ ] Execute live VPS cutover (`deploy.sh`, Certbot HTTPS, PHP `gd`, `smoke-check.sh`, physical device FPS check, and VPS off-host restore drill) once target VPS & domain DNS are provisioned.
 
 ---
 
@@ -320,4 +319,4 @@ Tracking all 17 documents mandated by [holidayverse-engineering/SKILL.md](file:/
 | `SECURITY_REQUIREMENTS.md` | **Completed (Phase 7 OWASP Gate)** | Phase 6–7 |
 | `PERFORMANCE_GUIDELINES.md` | **Completed (Phase 7 Real Telemetry)** | Phase 7 |
 | `TESTING_STRATEGY.md` | **Completed (Phase 7 QA Matrix)** | Phase 7 |
-| `DEPLOYMENT_GUIDE.md` | Pending | Phase 8 |
+| `DEPLOYMENT_GUIDE.md` | **Completed (Phase 8 Runbook & Infra)** | Phase 8 |

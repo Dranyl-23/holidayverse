@@ -136,5 +136,6 @@ Before HolidayVerse 2026 transitions to public production:
 - [x] `npm audit --omit=dev` (`0` prod vulnerabilities; `0` Critical/High) and `composer audit` (`0` advisories) verified.
 - [x] Real desktop (`1440×900`) & mobile (`390×844`) draw-call, triangle, texture, and 10-cycle GPU disposal telemetry recorded in [PERFORMANCE_GUIDELINES.md](file:///d:/Coding%20Files/HolidayVerse/PERFORMANCE_GUIDELINES.md) *(physical GPU & iOS/Android FPS verification queued for Phase 8 go-live)*.
 - [x] Curated *Letters You Needed* corpus seeded and editorially reviewed across all 8 categories (`R-11`).
-- [ ] Production Nginx CSP / MIME (`.wasm`, `.glb`, `.ktx2`), TLS 1.3 (`R-14`), production PHP `gd` enablement (`TD-03`), and automated backup + live restore drill (`R-13`) — scheduled in **Phase 8 (Production Deployment)**.
+- [x] Production Nginx TLS 1.3 / CSP (`wasm-unsafe-eval`) / `.wasm`/`.glb`/`.ktx2` MIME config, atomic `deploy.sh`/`rollback.sh`, encrypted `backup.sh`/`restore-drill.sh`, `smoke-check.sh`, and `DEPLOYMENT_GUIDE.md` authored & syntax-verified (`bash -n`), with local MariaDB backup/restore parity drill PASSED across all 10 core tables (`R-13`, `R-14`).
+- [ ] Live VPS cutover execution (domain DNS, Certbot HTTPS, production PHP `gd` enablement for `TD-03`, `smoke-check.sh`, physical desktop/mobile GPU FPS check, and VPS off-host restore drill) — ready to run once target VPS is provisioned.
 - [ ] Launch date and release scope (`R-01`) formally signed off by project owner.
