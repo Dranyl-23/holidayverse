@@ -1206,7 +1206,8 @@ onMounted(() => {
 .hv-cms-shell {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 1.25rem var(--hv-space-5) 3.5rem;
+  padding: clamp(0.85rem, 2.5vw, 1.25rem) clamp(0.85rem, 3vw, 1.5rem)
+    max(3rem, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -1277,6 +1278,8 @@ onMounted(() => {
   color: var(--hv-ink-primary);
   font-size: var(--hv-text-sm);
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .hv-nav-tab--active {
@@ -1331,7 +1334,7 @@ onMounted(() => {
 
 .hv-stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -1448,7 +1451,7 @@ onMounted(() => {
 
 .hv-form-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: 0.85rem;
 }
 
@@ -1497,6 +1500,7 @@ onMounted(() => {
   border: 1px solid transparent;
   font-size: var(--hv-text-sm);
   font-weight: 600;
+  white-space: nowrap;
   text-decoration: none;
 }
 
@@ -1721,5 +1725,37 @@ onMounted(() => {
 .hv-muted {
   font-size: var(--hv-text-sm);
   color: var(--hv-ink-muted);
+}
+
+@media (max-width: 640px) {
+  .hv-cms-header {
+    padding: 0.9rem 1rem;
+    gap: 0.75rem;
+  }
+
+  .hv-wordmark-serif {
+    font-size: 1.4rem;
+  }
+
+  .hv-cms-user {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .hv-user-email {
+    width: 100%;
+  }
+
+  .hv-cms-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hv-dest-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 </style>

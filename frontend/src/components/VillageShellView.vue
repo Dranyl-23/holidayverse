@@ -118,8 +118,8 @@ onMounted(() => {
 
         <div class="hv-nav-actions">
           <span class="hv-nav-tag">2026 EDITION</span>
-          <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary">
-            <span>Enter 3D Village</span>
+          <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary hv-nav-cta">
+            <span>Enter 3D<span class="hv-nav-cta-extra"> Village</span></span>
           </a>
         </div>
       </nav>
@@ -450,17 +450,19 @@ onMounted(() => {
 .hv-nav {
   max-width: var(--hv-container-max);
   margin: 0 auto;
-  padding: 1rem var(--hv-space-5);
+  padding: 0.95rem max(var(--hv-space-4), env(safe-area-inset-left)) 0.95rem
+    max(var(--hv-space-4), env(safe-area-inset-right));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--hv-space-4);
+  gap: var(--hv-space-3);
 }
 
 .hv-wordmark {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: clamp(0.4rem, 1.4vw, 0.55rem);
+  min-width: 0;
   color: var(--hv-ink-primary);
   text-decoration: none;
 }
@@ -473,14 +475,16 @@ onMounted(() => {
   display: inline-flex;
   align-items: baseline;
   gap: 0.16rem;
+  min-width: 0;
 }
 
 .hv-wordmark-serif {
   font-family: var(--hv-font-editorial);
-  font-size: 1.9rem;
+  font-size: clamp(1.38rem, 4.3vw, 1.9rem);
   line-height: 1;
   color: var(--hv-ink-primary);
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .hv-nav-links {
@@ -523,6 +527,10 @@ onMounted(() => {
   border-radius: var(--hv-radius-pill);
   font-weight: 600;
   font-size: 0.95rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-align: center;
+  flex-shrink: 0;
   border: 1px solid transparent;
   text-decoration: none;
   transition:
@@ -563,10 +571,10 @@ onMounted(() => {
 .hv-main {
   max-width: var(--hv-container-max);
   margin: 0 auto;
-  padding: var(--hv-space-7) var(--hv-space-5) var(--hv-space-8);
+  padding: clamp(1.5rem, 4.5vw, 3rem) clamp(1rem, 4vw, 1.5rem) clamp(2.75rem, 6vw, 4.5rem);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-8);
+  gap: clamp(2.5rem, 6vw, 4.5rem);
 }
 
 /* Split Hero */
@@ -574,14 +582,15 @@ onMounted(() => {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
   align-items: center;
-  gap: var(--hv-space-7);
-  padding-top: var(--hv-space-4);
+  gap: clamp(1.75rem, 4.5vw, 3rem);
+  padding-top: clamp(0.25rem, 1.5vw, 1rem);
 }
 
 .hv-hero-copy {
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: clamp(0.85rem, 2.2vw, 1.15rem);
+  min-width: 0;
 }
 
 .hv-eyebrow {
@@ -589,20 +598,21 @@ onMounted(() => {
   align-items: center;
   gap: 0.45rem;
   width: fit-content;
-  padding: 0.4rem 0.9rem;
+  max-width: 100%;
+  padding: 0.38rem 0.85rem;
   border-radius: var(--hv-radius-pill);
   background: var(--hv-surface-cream-pill);
   color: var(--hv-brand-green);
-  font-size: var(--hv-text-sm);
+  font-size: clamp(0.76rem, 3.2vw, 0.875rem);
   font-weight: 600;
 }
 
 .hv-hero-title {
-  font-size: var(--hv-text-hero);
+  font-size: clamp(2.15rem, 8.6vw, 4rem);
   font-weight: 500;
   color: var(--hv-brand-green);
   letter-spacing: -0.035em;
-  line-height: 1.08;
+  line-height: 1.06;
 }
 
 .hv-hero-lead {
@@ -654,11 +664,11 @@ onMounted(() => {
     radial-gradient(circle at 86% 88%, rgba(0, 96, 52, 0.4), transparent 52%),
     linear-gradient(145deg, var(--hv-bg-emerald-deep) 0%, var(--hv-bg-emerald-mid) 100%);
   color: var(--hv-ink-on-dark);
-  border-radius: var(--hv-radius-xl);
-  padding: clamp(2rem, 4.5vw, 3.75rem);
+  border-radius: clamp(22px, 4vw, var(--hv-radius-xl));
+  padding: clamp(1.35rem, 4.5vw, 3.75rem);
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-6);
+  gap: clamp(1.25rem, 3.5vw, 2rem);
   box-shadow: var(--hv-shadow-elevated);
 }
 
@@ -689,8 +699,8 @@ onMounted(() => {
 
 .hv-emerald-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: var(--hv-space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: clamp(1rem, 3vw, 1.5rem);
   align-items: stretch;
 }
 
@@ -698,23 +708,25 @@ onMounted(() => {
 .hv-card-glass {
   background: var(--hv-surface-dark-glass);
   border: 1px solid var(--hv-border-on-dark);
-  border-radius: var(--hv-radius-lg);
-  padding: var(--hv-space-6);
+  border-radius: clamp(20px, 3.5vw, var(--hv-radius-lg));
+  padding: clamp(1.2rem, 3.5vw, 2rem);
   backdrop-filter: blur(10px);
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-5);
+  min-width: 0;
 }
 
 .hv-card-white {
   background: var(--hv-bg-white);
   color: var(--hv-ink-body);
-  border-radius: var(--hv-radius-lg);
-  padding: var(--hv-space-6);
+  border-radius: clamp(20px, 3.5vw, var(--hv-radius-lg));
+  padding: clamp(1.2rem, 3.5vw, 2rem);
   box-shadow: var(--hv-shadow-card);
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-4);
+  min-width: 0;
 }
 
 .hv-card-head {
@@ -858,9 +870,11 @@ onMounted(() => {
   border-radius: var(--hv-radius-pill);
   background: transparent;
   color: var(--hv-ink-body);
-  font-size: var(--hv-text-sm);
+  font-size: clamp(0.78rem, 3vw, 0.875rem);
   font-weight: 600;
-  padding: 0.45rem 0.75rem;
+  min-height: 40px;
+  padding: 0.4rem 0.45rem;
+  white-space: nowrap;
   transition: background-color var(--hv-duration-fast) var(--hv-ease-out);
 }
 
@@ -995,14 +1009,15 @@ onMounted(() => {
 }
 
 .hv-focus-link {
-  min-height: 36px;
-  padding: 0.3rem 0.9rem;
+  min-height: 40px;
+  padding: 0.4rem 1rem;
   border-radius: var(--hv-radius-pill);
   border: 1px solid var(--hv-brand-green);
   background: transparent;
   color: var(--hv-brand-green);
   font-size: var(--hv-text-xs);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .hv-focus-link:hover {
@@ -1101,8 +1116,8 @@ onMounted(() => {
     radial-gradient(circle at 80% 20%, rgba(0, 184, 101, 0.2), transparent 48%),
     linear-gradient(155deg, var(--hv-bg-emerald-deep) 0%, var(--hv-bg-emerald-mid) 100%);
   color: var(--hv-ink-on-dark);
-  border-radius: var(--hv-radius-xl);
-  padding: clamp(2.25rem, 5vw, 4rem);
+  border-radius: clamp(22px, 4vw, var(--hv-radius-xl));
+  padding: clamp(1.5rem, 5vw, 4rem);
   display: flex;
   flex-direction: column;
   gap: var(--hv-space-4);
@@ -1146,7 +1161,8 @@ onMounted(() => {
 .hv-footer {
   max-width: var(--hv-container-max);
   margin: 0 auto;
-  padding: var(--hv-space-6) var(--hv-space-5) var(--hv-space-7);
+  padding: var(--hv-space-5) clamp(1rem, 4vw, 1.5rem)
+    max(var(--hv-space-7), env(safe-area-inset-bottom));
   border-top: 1px solid var(--hv-border-light);
   display: flex;
   flex-wrap: wrap;
@@ -1166,8 +1182,8 @@ onMounted(() => {
   color: var(--hv-ink-muted);
 }
 
-/* Responsive */
-@media (max-width: 900px) {
+/* Responsive Breakpoints (Tablets, Phones & Compact Screens) */
+@media (max-width: 960px) {
   .hv-nav-links,
   .hv-nav-tag {
     display: none;
@@ -1178,13 +1194,87 @@ onMounted(() => {
     gap: var(--hv-space-5);
   }
 
-  .hv-emblem-stage {
-    width: min(260px, 82%);
+  .hv-hero-visual {
+    width: 100%;
+    max-width: min(330px, 78vw);
+    margin: 0 auto;
   }
 
   .hv-editorial-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .hv-nav {
+    padding: 0.78rem max(1rem, env(safe-area-inset-left)) 0.78rem
+      max(1rem, env(safe-area-inset-right));
+    gap: 0.65rem;
+  }
+
+  .hv-nav :deep(.hv-brand-mark) {
+    width: 30px;
+    height: 30px;
+  }
+
+  .hv-nav-cta {
+    min-height: 40px;
+    padding: 0.5rem 0.95rem;
+    font-size: 0.84rem;
+  }
+
+  .hv-hero-ctas {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 0.7rem;
+  }
+
+  .hv-hero-ctas .hv-pill-btn {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 1.25rem;
+    font-size: 0.94rem;
+  }
+
+  .hv-toggle-btn {
+    border-radius: 18px;
+    padding: 0.7rem 0.95rem;
+    line-height: 1.35;
+  }
+
+  .hv-row-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    padding-left: 3.85rem;
+  }
+
+  .hv-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 420px) {
+  .hv-nav :deep(.hv-brand-mark) {
+    width: 28px;
+    height: 28px;
+  }
+
+  .hv-nav-cta {
+    padding: 0.46rem 0.85rem;
+    font-size: 0.8rem;
+  }
+
+  .hv-row-actions {
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 350px) {
+  .hv-nav-cta-extra {
+    display: none;
   }
 }
 </style>

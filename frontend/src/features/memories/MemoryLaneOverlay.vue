@@ -403,7 +403,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: var(--hv-space-3);
 }
 

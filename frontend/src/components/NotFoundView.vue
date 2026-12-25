@@ -110,9 +110,10 @@ function goBackSafely(): void {
 
 .hv-wordmark-serif {
   font-family: var(--hv-font-editorial);
-  font-size: 1.9rem;
+  font-size: clamp(1.38rem, 4.3vw, 1.9rem);
   line-height: 1;
   color: var(--hv-ink-primary);
+  white-space: nowrap;
 }
 
 .hv-404-main {
@@ -208,11 +209,14 @@ function goBackSafely(): void {
   justify-content: center;
   gap: 0.5rem;
   min-height: 44px;
-  padding: 0.65rem 1.4rem;
+  padding: 0.65rem 1.35rem;
   border-radius: var(--hv-radius-pill);
   border: 1px solid transparent;
   font-size: var(--hv-text-sm);
   font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
   text-decoration: none;
   transition:
     background-color 160ms ease,
@@ -252,9 +256,42 @@ function goBackSafely(): void {
 }
 
 .hv-404-footer {
-  padding: 1.25rem var(--hv-space-5) 1.75rem;
+  padding: 1.25rem var(--hv-space-5) max(1.75rem, env(safe-area-inset-bottom));
   text-align: center;
   font-size: var(--hv-text-xs);
   color: var(--hv-ink-muted);
+}
+
+@media (max-width: 600px) {
+  .hv-404-nav {
+    padding: 0.85rem 1rem;
+    gap: 0.65rem;
+  }
+
+  .hv-404-nav :deep(.hv-brand-mark) {
+    width: 28px;
+    height: 28px;
+  }
+
+  .hv-404-nav .hv-pill-btn {
+    min-height: 40px;
+    padding: 0.48rem 0.9rem;
+    font-size: 0.8rem;
+  }
+
+  .hv-404-main {
+    padding: 1.25rem 1rem;
+  }
+
+  .hv-404-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .hv-404-actions .hv-pill-btn {
+    width: 100%;
+    min-height: 46px;
+  }
 }
 </style>

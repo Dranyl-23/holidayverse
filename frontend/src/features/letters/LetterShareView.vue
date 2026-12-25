@@ -321,6 +321,7 @@ onMounted(() => {
   border-radius: var(--hv-radius-pill);
   font-size: var(--hv-text-sm);
   font-weight: 600;
+  white-space: nowrap;
   text-decoration: none;
 }
 
@@ -345,5 +346,28 @@ onMounted(() => {
 .hv-share-note {
   font-size: var(--hv-text-xs);
   color: var(--hv-ink-muted);
+}
+
+@media (max-width: 560px) {
+  .hv-card-head {
+    gap: 0.75rem;
+  }
+
+  .hv-wax-seal {
+    width: 40px;
+    height: 40px;
+  }
+
+  .hv-share-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .hv-share-actions .hv-primary-link,
+  .hv-share-actions .hv-primary-btn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
 }
 </style>

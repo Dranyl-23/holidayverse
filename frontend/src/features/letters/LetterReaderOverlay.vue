@@ -1063,7 +1063,7 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 0.9rem;
 }
 
@@ -1284,6 +1284,7 @@ onBeforeUnmount(() => {
   border-radius: var(--hv-radius-pill);
   font-size: var(--hv-text-sm);
   font-weight: 600;
+  white-space: nowrap;
   border: 1px solid transparent;
 }
 
@@ -1366,5 +1367,28 @@ onBeforeUnmount(() => {
 .hv-letter-fade-leave-to .hv-letter-sheet {
   opacity: 0;
   transform: translateY(18px) scale(0.965);
+}
+
+@media (max-width: 560px) {
+  .hv-surprise-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hv-surprise-row .hv-primary-pill {
+    width: 100%;
+  }
+
+  .hv-action-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+
+  .hv-action-bar .hv-primary-pill,
+  .hv-action-bar .hv-outline-pill {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
 }
 </style>

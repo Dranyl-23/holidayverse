@@ -419,7 +419,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: var(--hv-space-3);
 }
 
@@ -495,7 +495,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 .hv-vis-group {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: var(--hv-space-2);
 }
 

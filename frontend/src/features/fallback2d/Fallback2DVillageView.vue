@@ -284,14 +284,17 @@ function toMapY(worldZ: number): number {
 .hv-fallback-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.45rem;
-  padding: 0.6rem 1.25rem;
+  min-height: 42px;
+  padding: 0.55rem 1.2rem;
   border-radius: var(--hv-radius-pill);
   border: none;
   background: var(--hv-brand-green);
   color: var(--hv-ink-on-brand);
   font-size: var(--hv-text-sm);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .hv-fireworks-toast {
@@ -441,6 +444,33 @@ function toMapY(worldZ: number): number {
 
   .hv-pin-label {
     font-size: 0.68rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .hv-fallback-stage {
+    border-radius: 22px;
+    padding: 1.1rem;
+  }
+
+  .hv-fallback-pill,
+  .hv-open-letters-btn {
+    width: 100%;
+  }
+
+  .hv-map-canvas {
+    aspect-ratio: 4 / 3;
+  }
+
+  .hv-map-pin {
+    min-height: 30px;
+    padding: 0.2rem 0.48rem;
+    gap: 0.28rem;
+  }
+
+  .hv-pin-dot {
+    width: 7px;
+    height: 7px;
   }
 }
 </style>
