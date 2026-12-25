@@ -98,6 +98,7 @@ onMounted(() => {
 
 <template>
   <div class="hv-page">
+    <a href="#village-world" class="hv-skip-link">Skip to interactive village</a>
     <!-- Single-row uncluttered navigation on warm cream -->
     <header class="hv-nav-wrap">
       <nav class="hv-nav" aria-label="Primary navigation">

@@ -27,12 +27,12 @@
   --hv-accent-vermilion-hover: #e6390a;
   --hv-accent-vermilion-soft: rgba(255, 67, 16, 0.12);
 
-  /* Typography Ink */
+  /* Typography Ink (WCAG 2.1 AA >= 4.5:1 on both Warm Cream #F8F5F1 and White #FFFFFF) */
   --hv-ink-primary: #1a1a1a;
   --hv-ink-body: #4a4a4a;
   --hv-ink-secondary: #484848;
-  --hv-ink-muted: #767676;
-  --hv-ink-subtle: #888888;
+  --hv-ink-muted: #595959;
+  --hv-ink-subtle: #666666;
   --hv-ink-on-dark: #f7f5f0;
   --hv-ink-on-dark-muted: rgba(247, 245, 240, 0.76);
   --hv-ink-on-brand: #ffffff;

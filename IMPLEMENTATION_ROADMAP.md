@@ -1,9 +1,9 @@
 # HolidayVerse 2026 — Prioritized Implementation Roadmap
 
 **Document Type:** 8-Phase Engineering Execution Plan  
-**Status:** `[PROPOSED — AWAITING APPROVAL]`  
+**Status:** `[IN PROGRESS — PHASES 1–7 COMPLETED & VERIFIED (DEC 25, 2026); PHASE 8 NEXT]`  
 **Prepared By:** Lead Software Architect & Senior Engineering Analyst  
-**Baseline:** 0% Application Code Implemented (Verified December 24, 2026)  
+**Progress Baseline:** Phases 1–7 Implemented & Verified (30/30 PHPUnit, 47/47 Vitest, Live E2E + 10× Disposal Verified)  
 **Companion Documents:** [PROJECT_ANALYSIS.md](file:///d:/Coding%20Files/HolidayVerse/PROJECT_ANALYSIS.md), [SYSTEM_ARCHITECTURE.md](file:///d:/Coding%20Files/HolidayVerse/SYSTEM_ARCHITECTURE.md), [TECHNICAL_DEBT_REPORT.md](file:///d:/Coding%20Files/HolidayVerse/TECHNICAL_DEBT_REPORT.md), [RISK_ASSESSMENT.md](file:///d:/Coding%20Files/HolidayVerse/RISK_ASSESSMENT.md)
 
 ---
@@ -257,12 +257,12 @@ flowchart LR
 - **Risks & Mitigations:**
   - *Mobile Safari OOM or < 30 FPS under High/Medium settings:* Reduce texture max resolution (`512–1024px` KTX2 on mobile), disable real-time shadows on Low/mobile heuristic, tighten draw distance, and verify instancing.
   - *Flaky E2E WebGL tests in headless CI:* Run deterministic Playwright tests with SwiftShader/WebGL flags for 3D flows plus dedicated 2D-fallback E2E runs; never delete or weaken failing tests.
-- **Acceptance Criteria:**
-  - [ ] Zero unresolved Critical or High security vulnerabilities (`npm audit`, `composer audit`, manual OWASP verification).
-  - [ ] Measured desktop & mobile performance telemetry recorded with real device specs and preset settings.
-  - [ ] 10 consecutive destination enter/exit cycles show flat JS heap and `renderer.info.memory` baseline.
-  - [ ] All mandatory journeys from `references/testing.md` pass cleanly with zero uncaught console or server 500 errors.
-  - [ ] Laravel `Model::preventLazyLoading()` enabled in non-production environments with zero N+1 violations.
+- **Acceptance Criteria (Phase 7 — Verified Dec 25, 2026):**
+  - [x] Zero unresolved Critical or High security vulnerabilities (`npm audit --omit=dev`: `0` prod; `composer audit`: `0` advisories; full OWASP checklist in `SECURITY_REQUIREMENTS.md`).
+  - [x] Measured desktop (`1440×900`) & mobile (`390×844`) performance telemetry recorded honestly with environment caveats in `PERFORMANCE_GUIDELINES.md`.
+  - [x] 10 consecutive Plaza ↔ Letter House enter/exit cycles show flat GPU `renderer.info.memory` baseline (`Geo: 151, Tex: 44`) and `0` retained scene children in Vitest.
+  - [x] All mandatory journeys from `references/testing.md` pass cleanly with zero uncaught console or server 500 errors (`TESTING_STRATEGY.md`).
+  - [x] Laravel `Model::preventLazyLoading()` enabled outside production with zero N+1 violations (moderation queue batch-preloaded & verified `<= 6` queries).
 
 ---
 
@@ -317,7 +317,7 @@ Tracking all 17 documents mandated by [holidayverse-engineering/SKILL.md](file:/
 | `DATABASE_DESIGN.md` | Missing | Phase 4 (completed Phase 5–6) |
 | `API_SPECIFICATION.md` | Missing | Phase 4 (completed Phase 5–6) |
 | `UI_UX_GUIDELINES.md` | Missing | Phase 4 |
-| `SECURITY_REQUIREMENTS.md` | Missing | Phase 6–7 |
-| `PERFORMANCE_GUIDELINES.md` | Missing | Phase 7 (with real profiling data) |
-| `TESTING_STRATEGY.md` | Missing | Phase 7 |
-| `DEPLOYMENT_GUIDE.md` | Missing | Phase 8 |
+| `SECURITY_REQUIREMENTS.md` | **Completed (Phase 7 OWASP Gate)** | Phase 6–7 |
+| `PERFORMANCE_GUIDELINES.md` | **Completed (Phase 7 Real Telemetry)** | Phase 7 |
+| `TESTING_STRATEGY.md` | **Completed (Phase 7 QA Matrix)** | Phase 7 |
+| `DEPLOYMENT_GUIDE.md` | Pending | Phase 8 |

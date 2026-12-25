@@ -41,6 +41,7 @@ import { SceneManager } from './SceneManager';
 
 export interface WorldTelemetry {
   readonly fps: number;
+  readonly frameTimeMs: number;
   readonly drawCalls: number;
   readonly triangles: number;
   readonly geometries: number;
@@ -112,11 +113,13 @@ export class WorldManager {
   private elapsedSeconds = 0;
   private isPaused = false;
   private isDocumentHidden = false;
+  private isViewportVisible = true;
   private isContextLost = false;
   private isDisposed = false;
 
   private frameCounter = 0;
   private telemetryElapsed = 0;
+  private latestTelemetry: WorldTelemetry | null = null;
   private activeDismissHandler: (() => void) | null = null;
   private focusedLandmark: DestinationId = 'christmas-village';
   private sitDebounceUntilMs = 0;
@@ -163,7 +166,9 @@ export class WorldManager {
       this.reducedMotion,
     );
     this.environmentManager.attachRenderer(this.renderer);
-    this.initPostProcessing(width, height);
+    if (this.qualityPreset === 'high') {
+      this.initPostProcessing(width, height);
+    }
 
     this.audioManager = new AudioManager();
 
@@ -251,8 +256,18 @@ export class WorldManager {
     this.renderer.shadowMap.enabled = cfg.shadowsEnabled;
     this.renderer.shadowMap.needsUpdate = true;
 
-    if (this.composer) {
-      this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio));
+    if (preset === 'high') {
+      if (!this.composer) {
+        this.initPostProcessing(
+          Math.max(1, this.container.clientWidth),
+          Math.max(1, this.container.clientHeight),
+        );
+      } else {
+        this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio));
+      }
+    } else if (this.composer) {
+      // Free multi-pass bloom render targets immediately when leaving High preset
+      this.disposePostProcessing();
     }
 
     this.camera.far = cfg.farClip;
@@ -325,6 +340,7 @@ export class WorldManager {
   }
 
   forceResize(): void {
+    this.isViewportVisible = true;
     this.handleResize();
   }
 
@@ -538,6 +554,10 @@ export class WorldManager {
     };
   }
 
+  getLatestTelemetry(): WorldTelemetry | null {
+    return this.latestTelemetry;
+  }
+
   getFocusedLandmark(): DestinationId {
     return this.focusedLandmark;
   }
@@ -560,11 +580,7 @@ export class WorldManager {
     this.assetManager.dispose();
     this.audioManager.dispose();
 
-    if (this.composer) {
-      this.composer.dispose();
-      this.composer = null;
-      this.bloomPass = null;
-    }
+    this.disposePostProcessing();
 
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
@@ -697,6 +713,32 @@ export class WorldManager {
     });
     resizeObserver.observe(this.container);
     this.tracker.trackCleanup(() => resizeObserver.disconnect());
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      const io = new IntersectionObserver(
+        (entries) => {
+          const visible = entries.some((entry) => entry.isIntersecting);
+          this.isViewportVisible = visible;
+          if (visible && !this.isDisposed) {
+            this.lastFrameMs = performance.now();
+          }
+        },
+        { threshold: 0.01 },
+      );
+      io.observe(this.container);
+      this.tracker.trackCleanup(() => io.disconnect());
+    }
+  }
+
+  private disposePostProcessing(): void {
+    if (this.bloomPass) {
+      this.bloomPass.dispose();
+      this.bloomPass = null;
+    }
+    if (this.composer) {
+      this.composer.dispose();
+      this.composer = null;
+    }
   }
 
   private initPostProcessing(width: number, height: number): void {
@@ -759,7 +801,7 @@ export class WorldManager {
       if (this.isDisposed) return;
       this.rafId = window.requestAnimationFrame(tick);
 
-      if (this.isDocumentHidden || this.isContextLost) {
+      if (this.isDocumentHidden || !this.isViewportVisible || this.isContextLost) {
         this.lastFrameMs = nowMs;
         return;
       }
@@ -835,7 +877,8 @@ export class WorldManager {
       this.telemetryElapsed += rawDt;
       if (this.telemetryElapsed >= 1.0) {
         const fps = Math.round(this.frameCounter / this.telemetryElapsed);
-        this.emitTelemetrySnapshot(fps);
+        const frameTimeMs = Math.round((this.telemetryElapsed / this.frameCounter) * 10000) / 10;
+        this.emitTelemetrySnapshot(fps, frameTimeMs);
         this.frameCounter = 0;
         this.telemetryElapsed = 0;
       }
@@ -851,18 +894,21 @@ export class WorldManager {
     }
   }
 
-  private emitTelemetrySnapshot(fps: number): void {
+  private emitTelemetrySnapshot(fps: number, frameTimeMs = 0): void {
     const pos = this.playerController.getPosition();
-    this.callbacks.onTelemetry?.({
+    const snapshot: WorldTelemetry = {
       fps,
+      frameTimeMs,
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
       geometries: this.renderer.info.memory.geometries,
       textures: this.renderer.info.memory.textures,
-      paused: this.isPaused || this.isDocumentHidden,
+      paused: this.isPaused || this.isDocumentHidden || !this.isViewportVisible,
       activeScene: this.sceneManager.getActiveSceneId(),
       playerX: Math.round(pos.x * 10) / 10,
       playerZ: Math.round(pos.z * 10) / 10,
-    });
+    };
+    this.latestTelemetry = snapshot;
+    this.callbacks.onTelemetry?.(snapshot);
   }
 }

@@ -13,14 +13,14 @@ function createStubAssets(): AssetManager {
 }
 
 describe('LetterHouseScene lifecycle & plaza transition disposal', () => {
-  it('transitions Plaza <-> Letter House 5 times with zero retained scene children', async () => {
+  it('transitions Plaza <-> Letter House 10 consecutive cycles with zero retained scene children', async () => {
     const threeScene = new THREE.Scene();
     const manager = new SceneManager(threeScene, createStubAssets(), 'medium', true);
 
     manager.register('christmas-village', () => new VillagePlazaScene());
     manager.register('letter-house', () => new LetterHouseScene());
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 10; i++) {
       await manager.loadScene('christmas-village');
       expect(threeScene.children).toHaveLength(1);
       expect(manager.getActiveSceneId()).toBe('christmas-village');

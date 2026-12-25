@@ -86,8 +86,14 @@ export class ResourceTracker {
    */
   trackObject<T extends THREE.Object3D>(root: T): T {
     root.traverse((node) => {
-      if (node instanceof THREE.Mesh || node instanceof THREE.Points || node instanceof THREE.Line) {
-        if (node.geometry instanceof THREE.BufferGeometry) {
+      if (
+        node instanceof THREE.Mesh ||
+        node instanceof THREE.Points ||
+        node instanceof THREE.Line ||
+        node instanceof THREE.Sprite
+      ) {
+        // THREE.Sprite reuses a global shared quad geometry internally; only dispose Mesh/Points/Line geometries
+        if (!(node instanceof THREE.Sprite) && node.geometry instanceof THREE.BufferGeometry) {
           this.geometries.add(node.geometry);
         }
 

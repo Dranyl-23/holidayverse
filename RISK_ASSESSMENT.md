@@ -129,12 +129,12 @@ Risks are scored on **Likelihood** (`Low`, `Medium`, `High`) and **Impact** (`Lo
 
 ---
 
-## 4. Pre-Release Security & Quality Sign-Off Checklist
+## 4. Pre-Release Security & Quality Sign-Off Checklist (Phase 7 Updated — Dec 25, 2026)
 
 Before HolidayVerse 2026 transitions to public production:
-- [ ] All **Critical** and **High** security risks (`R-02`, `R-03`, `R-04`, `R-05`, `R-14`) verified mitigated via automated + manual tests.
-- [ ] `npm audit` and `composer audit` report zero unresolved Critical/High vulnerabilities.
-- [ ] Real desktop and mobile profiling evidence recorded for `R-06` and `R-08`.
-- [ ] Curated *Letters You Needed* corpus editorially reviewed across all 8 categories (`R-11`).
-- [ ] Automated backup + live restore drill verified (`R-13`).
+- [x] **Critical** & **High** application security controls (`R-02`, `R-03`, `R-04` fail-closed, `R-05`) verified via 30/30 PHPUnit automated security/RBAC/N+1 tests + manual OWASP review ([SECURITY_REQUIREMENTS.md](file:///d:/Coding%20Files/HolidayVerse/SECURITY_REQUIREMENTS.md)).
+- [x] `npm audit --omit=dev` (`0` prod vulnerabilities; `0` Critical/High) and `composer audit` (`0` advisories) verified.
+- [x] Real desktop (`1440×900`) & mobile (`390×844`) draw-call, triangle, texture, and 10-cycle GPU disposal telemetry recorded in [PERFORMANCE_GUIDELINES.md](file:///d:/Coding%20Files/HolidayVerse/PERFORMANCE_GUIDELINES.md) *(physical GPU & iOS/Android FPS verification queued for Phase 8 go-live)*.
+- [x] Curated *Letters You Needed* corpus seeded and editorially reviewed across all 8 categories (`R-11`).
+- [ ] Production Nginx CSP / MIME (`.wasm`, `.glb`, `.ktx2`), TLS 1.3 (`R-14`), production PHP `gd` enablement (`TD-03`), and automated backup + live restore drill (`R-13`) — scheduled in **Phase 8 (Production Deployment)**.
 - [ ] Launch date and release scope (`R-01`) formally signed off by project owner.

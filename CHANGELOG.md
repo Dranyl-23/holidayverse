@@ -2,6 +2,22 @@
 
 All notable changes to **HolidayVerse 2026** are documented in this file.
 
+## [Unreleased] — Phase 7: Optimization, Security, and QA (2026-12-25)
+
+### Added
+- Backend security & performance regression suite (`Phase7SecurityHardeningTest.php`): OWASP headers + `no-store` cache enforcement, pagination caps, SQLi filter safety, PHP polyglot & >5MB upload rejection, mass-assignment rejection, and bounded query-count verification for the moderation queue (total backend suite: 30/30 tests, 253 assertions).
+- Database composite index migration (`2026_12_25_000014_add_phase7_performance_indexes.php`) adding `memories_public_feed_idx` and `reports_open_created_idx` (eliminating `Using filesort` on open report triage verified via live MariaDB `EXPLAIN`).
+- Keyboard accessibility skip-link (`.hv-skip-link` → `#village-world`) in `VillageShellView.vue` & `global.css`, plus WCAG 2.1 AA contrast upgrade on `--hv-ink-muted` (`#595959`, 6.48:1) and `--hv-ink-subtle` (`#666666`, 5.28:1) in `tokens.css`.
+- Phase 7 documentation deliverables: `PERFORMANCE_GUIDELINES.md` (with real measured desktop/mobile telemetry & 10-cycle GPU disposal curves) and `TESTING_STRATEGY.md`, plus finalized OWASP release gate in `SECURITY_REQUIREMENTS.md`.
+
+### Changed
+- Eliminated N+1 queries in `AdminModerationController::queue()` via batched `whereIn('id', ...)` target preloading (`<= 6` queries even with 12+ open reports).
+- Closed single-visitor duplicate-report griefing vector in `ReportController::store()` (idempotent dedupe per `(reportable_type, reportable_id, reporter_hash)` while preserving 3-distinct-reporter auto-hide).
+- Hardened `SecurityHeadersMiddleware` with `X-Permitted-Cross-Domain-Policies: none`, `Cross-Origin-Resource-Policy: same-origin`, and strict `Cache-Control: no-store, no-cache, must-revalidate, private` on `/api/v1/admin/*`, `/api/v1/wishes/private/*`, and `/api/v1/memories/private/*`.
+- Optimized 3D GPU memory & draw calls: lazy-allocated & disposed `EffectComposer`/`UnrealBloomPass` strictly on `High` preset + added viewport `IntersectionObserver` pause in `WorldManager.ts`; tracked `THREE.Sprite` materials/textures safely without disposing shared internal Sprite geometry in `ResourceTracker.ts`; batched 24 streetlamp halos into 1 `THREE.Points` draw call, shared gift-box `BoxGeometry`, and deduplicated signboard `CanvasTexture`s & additive `SpriteMaterial`s in `VillagePlazaScene.ts` (cutting `low` draw calls `339→301`, geometries `162→128`, textures `45→37`).
+- Upgraded `letterHouseScene.spec.ts` to verify 10 consecutive Plaza ↔ Letter House disposal cycles and expanded `resourceTracker.spec.ts` for `Sprite` disposal (47/47 Vitest unit tests passing).
+- Redesigned HolidayVerse brand logo and favicon/PWA suite (`HvBrandMark.vue`, `favicon.svg`, `favicon.ico`, PNG icons) to the Wax-Sealed Letter emblem.
+
 ## [Unreleased] — Phase 6: Backend, CMS, and Administration (2026-12-25)
 
 ### Added

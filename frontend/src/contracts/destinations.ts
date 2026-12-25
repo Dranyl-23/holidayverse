@@ -107,6 +107,7 @@ export type PrivateMemory = z.infer<typeof PrivateMemorySchema>;
 export const ReportReceiptSchema = z.object({
   public_id: z.string().min(10),
   status: z.string(),
+  already_reported: z.boolean().optional(),
   message: z.string(),
 });
 export type ReportReceipt = z.infer<typeof ReportReceiptSchema>;

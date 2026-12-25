@@ -38,6 +38,7 @@ export class VillagePlazaScene implements WorldScene {
   private hearthGlow: THREE.Mesh | null = null;
   private fairyLightMat: THREE.MeshStandardMaterial | null = null;
   private chimneySmokePuffs: THREE.Mesh[] = [];
+  private glowMaterialCache = new Map<string, THREE.SpriteMaterial>();
 
   // Bounded New Year's Observatory celebration fireworks burst particles
   private fireworksMesh: THREE.InstancedMesh | null = null;
@@ -183,6 +184,7 @@ export class VillagePlazaScene implements WorldScene {
     this.hearthGlow = null;
     this.fairyLightMat = null;
     this.chimneySmokePuffs = [];
+    this.glowMaterialCache.clear();
     this.fireworksMesh = null;
     this.fireworkVelocities.length = 0;
     this.tracker.disposeAll();
@@ -418,16 +420,21 @@ export class VillagePlazaScene implements WorldScene {
     opacity = 0.65,
   ): void {
     if (!tex.glowSpriteMap) return;
-    const mat = this.tracker.trackMaterial(
-      new THREE.SpriteMaterial({
-        map: tex.glowSpriteMap,
-        color,
-        transparent: true,
-        opacity,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
+    const cacheKey = `${color}:${opacity.toFixed(2)}`;
+    let mat = this.glowMaterialCache.get(cacheKey);
+    if (!mat) {
+      mat = this.tracker.trackMaterial(
+        new THREE.SpriteMaterial({
+          map: tex.glowSpriteMap,
+          color,
+          transparent: true,
+          opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      this.glowMaterialCache.set(cacheKey, mat);
+    }
     const sprite = new THREE.Sprite(mat);
     sprite.position.set(x, y, z);
     sprite.scale.set(scale, scale, 1);
@@ -672,7 +679,8 @@ export class VillagePlazaScene implements WorldScene {
     glassOrbs.instanceMatrix.needsUpdate = true;
     group.add(vermilionOrbs, goldOrbs, glassOrbs);
 
-    // Festive wrapped gift boxes clustered around the stone planter base
+    // Festive wrapped gift boxes clustered around the stone planter base (shared unit cube geometry)
+    const unitBoxGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1, 1, 1));
     const giftSpecs: Array<[number, number, number, number, number, number]> = [
       [1.8, 1.15, 2.2, 0.72, 0.56, 0.72],
       [-2.0, 1.1, 1.9, 0.68, 0.52, 0.62],
@@ -687,24 +695,21 @@ export class VillagePlazaScene implements WorldScene {
         i % 3 === 0 ? palette.vermilionGloss : i % 3 === 1 ? palette.evergreenDeep : palette.creamWall;
       const ribMat = i % 2 === 0 ? palette.goldMetallic : palette.vermilionGloss;
 
-      const box = new THREE.Mesh(
-        this.tracker.trackGeometry(new THREE.BoxGeometry(gw, gh, gd)),
-        wrapMat,
-      );
-      box.position.set(gx, gy, gz);
-      box.rotation.y = i * 0.65;
+      const boxGroup = new THREE.Group();
+      boxGroup.position.set(gx, gy, gz);
+      boxGroup.rotation.y = i * 0.65;
+
+      const box = new THREE.Mesh(unitBoxGeo, wrapMat);
+      box.scale.set(gw, gh, gd);
       box.castShadow = true;
 
-      const rib1 = new THREE.Mesh(
-        this.tracker.trackGeometry(new THREE.BoxGeometry(gw + 0.04, gh + 0.03, 0.1)),
-        ribMat,
-      );
-      const rib2 = new THREE.Mesh(
-        this.tracker.trackGeometry(new THREE.BoxGeometry(0.1, gh + 0.03, gd + 0.04)),
-        ribMat,
-      );
-      box.add(rib1, rib2);
-      group.add(box);
+      const rib1 = new THREE.Mesh(unitBoxGeo, ribMat);
+      rib1.scale.set(gw + 0.04, gh + 0.03, 0.1);
+      const rib2 = new THREE.Mesh(unitBoxGeo, ribMat);
+      rib2.scale.set(0.1, gh + 0.03, gd + 0.04);
+
+      boxGroup.add(box, rib1, rib2);
+      group.add(boxGroup);
     }
 
     // Signature glossy vermilion & gold 3D Asterisk/North-Star topper with warm halo
@@ -903,9 +908,14 @@ export class VillagePlazaScene implements WorldScene {
     const armGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.86, 0.38, 0.09));
     const capGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.15, 10, 10));
 
+    const signFaceCache = new Map<string, THREE.MeshStandardMaterial>();
     const makeFaceMat = (spec: SignboardLabelSpec): THREE.MeshStandardMaterial => {
+      const key = `${spec.variant}:${spec.arrow}:${spec.text}`;
+      const cached = signFaceCache.get(key);
+      if (cached) return cached;
+
       const map = createSignboardTexture(this.tracker, spec);
-      return this.tracker.trackMaterial(
+      const mat = this.tracker.trackMaterial(
         new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map,
@@ -916,6 +926,8 @@ export class VillagePlazaScene implements WorldScene {
           metalness: 0.04,
         }),
       );
+      signFaceCache.set(key, mat);
+      return mat;
     };
 
     for (const sp of signpostSpecs) {
@@ -1795,6 +1807,8 @@ export class VillagePlazaScene implements WorldScene {
       });
     };
 
+    const lampHaloPositions = new Float32Array(lanternCount * 3);
+
     for (let i = 0; i < lanternCount; i++) {
       const isInner = i < 12;
       const radius = isInner ? 12.2 : 19.2;
@@ -1824,8 +1838,9 @@ export class VillagePlazaScene implements WorldScene {
       dummy.updateMatrix();
       caps.setMatrixAt(i, dummy.matrix);
 
-      // Soft warm volumetric lantern halo + golden snow light pool beneath each lamp
-      this.addGlowHalo(this.root, tex, x, 3.16, z, 2.35, 0xffcd73, 0.62);
+      lampHaloPositions[i * 3] = x;
+      lampHaloPositions[i * 3 + 1] = 3.16;
+      lampHaloPositions[i * 3 + 2] = z;
 
       if (pools) {
         dummy.position.set(x, 0.025, z);
@@ -1842,6 +1857,27 @@ export class VillagePlazaScene implements WorldScene {
     if (pools) {
       pools.instanceMatrix.needsUpdate = true;
       this.root.add(pools);
+    }
+
+    // Batch all 24 warm volumetric streetlamp halos into a single GPU Points draw call
+    if (tex.glowSpriteMap) {
+      const haloGeo = this.tracker.trackGeometry(new THREE.BufferGeometry());
+      haloGeo.setAttribute('position', new THREE.BufferAttribute(lampHaloPositions, 3));
+      const haloMat = this.tracker.trackMaterial(
+        new THREE.PointsMaterial({
+          map: tex.glowSpriteMap,
+          color: 0xffcd73,
+          size: 2.35,
+          sizeAttenuation: true,
+          transparent: true,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      const lampHalos = new THREE.Points(haloGeo, haloMat);
+      lampHalos.name = 'InstancedLampHalos';
+      this.root.add(lampHalos);
     }
   }
 

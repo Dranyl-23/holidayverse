@@ -162,6 +162,9 @@ async function mountWorld(): Promise<void> {
   activePrompt.value = null;
   activeInspectionCard.value = null;
 
+  if (import.meta.env.DEV) {
+    delete (window as unknown as Record<string, unknown>).__HV_PROFILE__;
+  }
   if (worldManager) {
     await worldManager.dispose();
     worldManager = null;
@@ -181,6 +184,33 @@ async function mountWorld(): Promise<void> {
           isLoading.value = false;
           if (props.focusedLandmark !== 'christmas-village') {
             worldManager?.travelToLandmark(props.focusedLandmark);
+          }
+          if (import.meta.env.DEV && worldManager) {
+            const wm = worldManager;
+            (window as unknown as Record<string, unknown>).__HV_PROFILE__ = {
+              getTelemetry: () => wm.getLatestTelemetry(),
+              getMemory: () => wm.getMemorySnapshot(),
+              setPreset: (preset: QualityPreset) => {
+                worldStore.setQualityPreset(preset);
+              },
+              enterLetterHouse: () => wm.enterLetterHouse(),
+              returnToPlaza: () => wm.returnToVillagePlaza('letter-house'),
+              runTransitionCycles: async (cycles = 10) => {
+                const samples: Array<{ cycle: number; scene: string; geometries: number; textures: number; jsHeapMb: number | null }> = [];
+                const readHeap = () => {
+                  const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+                  return mem ? Math.round((mem.usedJSHeapSize / 1048576) * 10) / 10 : null;
+                };
+                samples.push({ cycle: 0, scene: 'baseline-plaza', ...wm.getMemorySnapshot(), jsHeapMb: readHeap() });
+                for (let c = 1; c <= cycles; c++) {
+                  await wm.enterLetterHouse();
+                  samples.push({ cycle: c, scene: 'letter-house', ...wm.getMemorySnapshot(), jsHeapMb: readHeap() });
+                  await wm.returnToVillagePlaza('letter-house');
+                  samples.push({ cycle: c, scene: 'christmas-village', ...wm.getMemorySnapshot(), jsHeapMb: readHeap() });
+                }
+                return samples;
+              },
+            };
           }
         },
         onTelemetry: (sample) => {
@@ -209,7 +239,10 @@ async function mountWorld(): Promise<void> {
         },
         onDestinationExperienceOpened: (id, onCloseComplete) => {
           closeDestinationCallback = onCloseComplete;
-          if (worldManager) {
+          if (import.meta.env.DEV) {
+    delete (window as unknown as Record<string, unknown>).__HV_PROFILE__;
+  }
+  if (worldManager) {
             cabinMix.value = worldManager.getCabinAudioMix();
           }
           activeDestinationExperience.value = id;
@@ -450,6 +483,9 @@ async function onReturnToPlaza(): Promise<void> {
 }
 
 function onOpenLetterDeskQuick(): void {
+  if (import.meta.env.DEV) {
+    delete (window as unknown as Record<string, unknown>).__HV_PROFILE__;
+  }
   if (worldManager) {
     void worldManager.openLetterDeskQuick();
   } else {
@@ -522,6 +558,9 @@ onBeforeUnmount(() => {
     (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.();
   } catch {
     // Ignore
+  }
+  if (import.meta.env.DEV) {
+    delete (window as unknown as Record<string, unknown>).__HV_PROFILE__;
   }
   if (worldManager) {
     const manager = worldManager;

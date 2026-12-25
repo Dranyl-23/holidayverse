@@ -50,6 +50,23 @@ final class ReportController extends Controller
             return ApiResponse::error('TARGET_NOT_FOUND', 'The item you tried to report is not available.', 404);
         }
 
+        // Prevent a single visitor from self-triggering AUTO_HIDE_THRESHOLD via repeated reports
+        $existingOpen = ContentReport::query()
+            ->where('reportable_type', $targetType)
+            ->where('reportable_id', $targetModel->id)
+            ->where('reporter_hash', $reporterHash)
+            ->where('status', 'open')
+            ->first();
+
+        if ($existingOpen !== null) {
+            return ApiResponse::success([
+                'public_id' => $existingOpen->public_id,
+                'status' => $existingOpen->status,
+                'already_reported' => true,
+                'message' => 'You have already reported this note. Moderators will review it shortly.',
+            ], [], 200);
+        }
+
         $report = DB::transaction(function () use ($targetModel, $targetType, $validated, $cleanDetails, $reporterHash): ContentReport {
             $created = ContentReport::query()->create([
                 'reportable_type' => $targetType,

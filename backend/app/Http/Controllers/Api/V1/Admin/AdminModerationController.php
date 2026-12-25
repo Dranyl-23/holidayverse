@@ -18,6 +18,7 @@ use App\Support\ApiResponse;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -144,8 +145,12 @@ class AdminModerationController extends Controller
                 ->limit(40)
                 ->get();
 
+            // Batch-load all report targets grouped by type to eliminate N+1 queries
+            $targetsByKey = $this->preloadTargetsForReports($openReports);
+
             foreach ($openReports as $rep) {
-                $target = $this->findTargetByInternalId($rep->reportable_type, (int) $rep->reportable_id);
+                $lookupKey = $this->normalizeReportTargetType($rep->reportable_type).':'.((int) $rep->reportable_id);
+                $target = $targetsByKey[$lookupKey] ?? null;
                 $reports[] = [
                     'report_id' => $rep->id,
                     'reportable_type' => $rep->reportable_type,
@@ -318,6 +323,65 @@ class AdminModerationController extends Controller
                 ->where('visibility', ContentVisibility::Public->value)
                 ->first(),
             default => null,
+        };
+    }
+
+    /**
+     * Batch-load public targets for open reports in at most one query per target type (eliminates N+1).
+     *
+     * @param  Collection<int, ContentReport>  $reports
+     * @return array<string, Model>
+     */
+    private function preloadTargetsForReports(Collection $reports): array
+    {
+        /** @var array<string, list<int>> $idsByType */
+        $idsByType = [];
+        foreach ($reports as $rep) {
+            $norm = $this->normalizeReportTargetType($rep->reportable_type);
+            $idsByType[$norm][] = (int) $rep->reportable_id;
+        }
+
+        /** @var array<string, Model> $resolved */
+        $resolved = [];
+
+        foreach ($idsByType as $normType => $ids) {
+            $uniqueIds = array_values(array_unique($ids));
+            if ($uniqueIds === []) {
+                continue;
+            }
+
+            $rows = match ($normType) {
+                'wish' => Wish::query()
+                    ->whereIn('id', $uniqueIds)
+                    ->where('visibility', ContentVisibility::Public->value)
+                    ->get(),
+                'kindness' => KindnessMessage::query()
+                    ->whereIn('id', $uniqueIds)
+                    ->get(),
+                'memory' => Memory::query()
+                    ->whereIn('id', $uniqueIds)
+                    ->where('visibility', ContentVisibility::Public->value)
+                    ->get(),
+                'resolution' => CelebrationResolution::query()
+                    ->whereIn('id', $uniqueIds)
+                    ->where('visibility', ContentVisibility::Public->value)
+                    ->get(),
+                default => collect(),
+            };
+
+            foreach ($rows as $row) {
+                $resolved[$normType.':'.((int) $row->getKey())] = $row;
+            }
+        }
+
+        return $resolved;
+    }
+
+    private function normalizeReportTargetType(string $type): string
+    {
+        return match ($type) {
+            'kindness', 'kindness_message' => 'kindness',
+            default => $type,
         };
     }
 

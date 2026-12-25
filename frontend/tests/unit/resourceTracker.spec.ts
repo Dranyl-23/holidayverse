@@ -11,12 +11,18 @@ describe('ResourceTracker', () => {
     const mat = new THREE.MeshStandardMaterial({ map: tex });
     const mesh = new THREE.Mesh(geo, mat);
 
+    const spriteTex = new THREE.DataTexture(new Uint8Array([255, 200, 120, 255]), 1, 1);
+    const spriteMat = new THREE.SpriteMaterial({ map: spriteTex });
+    const sprite = new THREE.Sprite(spriteMat);
+
     const geoDispose = vi.spyOn(geo, 'dispose');
     const matDispose = vi.spyOn(mat, 'dispose');
     const texDispose = vi.spyOn(tex, 'dispose');
+    const spriteMatDispose = vi.spyOn(spriteMat, 'dispose');
+    const spriteTexDispose = vi.spyOn(spriteTex, 'dispose');
 
     const group = new THREE.Group();
-    group.add(mesh);
+    group.add(mesh, sprite);
     tracker.trackObject(group);
 
     const listener = vi.fn();
@@ -24,8 +30,8 @@ describe('ResourceTracker', () => {
 
     const before = tracker.getCounts();
     expect(before.geometries).toBe(1);
-    expect(before.materials).toBe(1);
-    expect(before.textures).toBe(1);
+    expect(before.materials).toBe(2);
+    expect(before.textures).toBe(2);
     expect(before.cleanups).toBe(1);
 
     tracker.disposeAll();
@@ -33,6 +39,8 @@ describe('ResourceTracker', () => {
     expect(geoDispose).toHaveBeenCalledTimes(1);
     expect(matDispose).toHaveBeenCalledTimes(1);
     expect(texDispose).toHaveBeenCalledTimes(1);
+    expect(spriteMatDispose).toHaveBeenCalledTimes(1);
+    expect(spriteTexDispose).toHaveBeenCalledTimes(1);
 
     const after = tracker.getCounts();
     expect(after).toEqual({

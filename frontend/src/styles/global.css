@@ -339,3 +339,27 @@ input[type='checkbox'].hv-switch:focus-visible {
   white-space: nowrap;
   border: 0;
 }
+
+.hv-skip-link {
+  position: fixed;
+  top: -120px;
+  left: 1rem;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.6rem 1.2rem;
+  border-radius: var(--hv-radius-pill);
+  background: var(--hv-bg-emerald-deep);
+  color: var(--hv-ink-on-dark);
+  font-weight: 600;
+  font-size: 0.9rem;
+  box-shadow: var(--hv-shadow-elevated);
+  transition: top var(--hv-duration-fast) ease;
+}
+
+.hv-skip-link:focus-visible {
+  top: 0.85rem;
+  text-decoration: none;
+  box-shadow: var(--hv-focus-ring);
+}

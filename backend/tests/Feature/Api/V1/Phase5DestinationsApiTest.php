@@ -133,13 +133,32 @@ final class Phase5DestinationsApiTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('data.moderation_status', 'pending');
 
-        // 3 reports trigger automatic return to pending moderation
-        for ($i = 0; $i < 3; $i++) {
-            $this->postJson('/api/v1/reports', [
+        // Duplicate report from the same visitor must NOT double-increment report_count
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.10'])
+            ->postJson('/api/v1/reports', [
                 'target_type' => 'kindness',
                 'target_public_id' => $targetPublicId,
                 'reason_code' => 'spam',
             ])->assertCreated();
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.10'])
+            ->postJson('/api/v1/reports', [
+                'target_type' => 'kindness',
+                'target_public_id' => $targetPublicId,
+                'reason_code' => 'spam',
+            ])->assertOk()
+            ->assertJsonPath('data.already_reported', true);
+
+        $this->assertSame(1, KindnessMessage::query()->where('public_id', $targetPublicId)->firstOrFail()->report_count);
+
+        // 2 additional distinct reporters bring total to 3 and trigger automatic return to pending
+        foreach (['203.0.113.11', '203.0.113.12'] as $ip) {
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])
+                ->postJson('/api/v1/reports', [
+                    'target_type' => 'kindness',
+                    'target_public_id' => $targetPublicId,
+                    'reason_code' => 'spam',
+                ])->assertCreated();
         }
 
         $target = KindnessMessage::query()->where('public_id', $targetPublicId)->firstOrFail();
