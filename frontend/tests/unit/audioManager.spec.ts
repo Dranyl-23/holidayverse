@@ -40,4 +40,23 @@ describe('AudioManager opt-in behavior', () => {
 
     audio.dispose();
   });
+
+  it('keeps procedural SFX completely silent without initializing AudioContext while muted', () => {
+    const audio = new AudioManager();
+
+    audio.playFootstep('snow');
+    audio.playFootstep('cobble');
+    audio.playFootstep('wood');
+    audio.playEnvelopeUnseal();
+    audio.playFestiveChime('gift');
+    audio.playFestiveChime('wish');
+    audio.playFestiveChime('kindness');
+    audio.playFestiveChime('portal');
+    audio.playFireworkPop();
+
+    expect(audio.isEnabled()).toBe(false);
+    expect(audio.isContextInitialized()).toBe(false);
+
+    audio.dispose();
+  });
 });

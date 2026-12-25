@@ -11,7 +11,7 @@ import type {
   Vector3Like,
 } from '@/contracts';
 import { InputManager } from '@/world/controls/InputManager';
-import { AudioManager } from '@/world/environment/AudioManager';
+import { AudioManager, type FestiveChimeVariant } from '@/world/environment/AudioManager';
 import { EnvironmentManager } from '@/world/environment/EnvironmentManager';
 import { InteractionManager } from '@/world/interaction/InteractionManager';
 import { PhysicsManager } from '@/world/physics/PhysicsManager';
@@ -126,6 +126,8 @@ export class WorldManager {
   private activeDismissHandler: (() => void) | null = null;
   private focusedLandmark: DestinationId = 'christmas-village';
   private sitDebounceUntilMs = 0;
+  private footstepElapsed = 0;
+  private readonly fireworkSoundTimers = new Set<number>();
 
   constructor(options: WorldManagerOptions) {
     this.container = options.container;
@@ -302,11 +304,35 @@ export class WorldManager {
     this.audioManager.setMix(mix);
   }
 
-  triggerObservatoryFireworks(): void {
+  triggerObservatoryFireworks(waves = 1): void {
+    const clamped = Math.max(1, Math.min(5, Math.round(waves)));
     const active = this.sceneManager.getActiveScene();
     if (active instanceof VillagePlazaScene) {
-      active.triggerObservatoryFireworks();
+      active.triggerObservatoryFireworks(clamped);
     }
+    // Sync subtle firework audio pops across each wave (strictly silent when audio is off)
+    this.audioManager.playFireworkPop();
+    for (let w = 1; w < clamped; w++) {
+      const timerId = window.setTimeout(() => {
+        this.fireworkSoundTimers.delete(timerId);
+        if (!this.isDisposed) {
+          this.audioManager.playFireworkPop();
+        }
+      }, w * 2600);
+      this.fireworkSoundTimers.add(timerId);
+    }
+  }
+
+  releaseWishLantern(): void {
+    this.audioManager.playFestiveChime('wish');
+    const active = this.sceneManager.getActiveScene();
+    if (active instanceof VillagePlazaScene) {
+      active.releaseWishLantern();
+    }
+  }
+
+  playFestiveChime(variant: FestiveChimeVariant = 'gift'): void {
+    this.audioManager.playFestiveChime(variant);
   }
 
   setPaused(paused: boolean): void {
@@ -387,6 +413,7 @@ export class WorldManager {
       this.registerLetterHouseInteractables();
       this.playerController.teleport(LETTER_HOUSE_SPAWN, Math.PI);
       this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.24);
+      this.audioManager.playFestiveChime('portal');
     } finally {
       this.inputManager.setLocked(this.isPaused);
       this.playerController.setLocked(this.isPaused);
@@ -419,6 +446,7 @@ export class WorldManager {
 
       this.playerController.teleport(spawn, 0);
       this.cameraManager.snapFollowTo(this.playerController.getPosition(), Math.PI, 0.08);
+      this.audioManager.playFestiveChime('portal');
     } finally {
       this.inputManager.setLocked(this.isPaused);
       this.playerController.setLocked(this.isPaused);
@@ -427,6 +455,7 @@ export class WorldManager {
   }
 
   async playLetterEnvelopeOpen(): Promise<void> {
+    this.audioManager.playEnvelopeUnseal();
     const active = this.sceneManager.getActiveScene();
     if (active instanceof LetterHouseScene) {
       await active.playEnvelopeOpenAnimation(this.reducedMotion);
@@ -582,6 +611,10 @@ export class WorldManager {
     this.isDisposed = true;
 
     this.stopLoop();
+    for (const timerId of this.fireworkSoundTimers) {
+      window.clearTimeout(timerId);
+    }
+    this.fireworkSoundTimers.clear();
     this.interactionManager.clearAll();
     this.cameraManager.dispose();
     this.inputManager.dispose();
@@ -889,8 +922,26 @@ export class WorldManager {
         this.playerController.fixedUpdate(fixedDt, stepInput, this.cameraManager.getYaw());
       });
 
-      // 3. Synchronize avatar transform & procedural animation
+      // 3. Synchronize avatar transform, procedural animation & subtle surface-aware footsteps
       this.playerController.syncVisuals(dt, this.reducedMotion);
+      const animState = this.playerController.getAnimationState();
+      if (animState === 'walk' || animState === 'run') {
+        this.footstepElapsed += dt;
+        const stepInterval = animState === 'run' ? 0.29 : 0.43;
+        if (this.footstepElapsed >= stepInterval) {
+          this.footstepElapsed = 0;
+          const p = this.playerController.getPosition();
+          const surface =
+            this.sceneManager.getActiveSceneId() === 'letter-house'
+              ? 'wood'
+              : Math.hypot(p.x, p.z) <= 11.9
+                ? 'cobble'
+                : 'snow';
+          this.audioManager.playFootstep(surface);
+        }
+      } else {
+        this.footstepElapsed = 0.25;
+      }
 
       // 4. Update collision-aware third-person camera
       const playerPos = this.playerController.getPosition();

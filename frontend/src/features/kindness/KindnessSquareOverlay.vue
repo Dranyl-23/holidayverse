@@ -14,6 +14,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
+  'kindness-shared': [];
 }>();
 
 const items = ref<KindnessItem[]>([]);
@@ -72,6 +73,7 @@ async function onSubmitKindness(): Promise<void> {
     content.value = '';
     alias.value = '';
     replyParentId.value = null;
+    emit('kindness-shared');
   } catch (err) {
     errorMessage.value =
       err instanceof Error ? err.message : 'Unable to send kindness note right now.';

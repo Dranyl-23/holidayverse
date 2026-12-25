@@ -40,12 +40,34 @@ export class VillagePlazaScene implements WorldScene {
   private chimneySmokePuffs: THREE.Mesh[] = [];
   private glowMaterialCache = new Map<string, THREE.SpriteMaterial>();
 
-  // Bounded New Year's Observatory celebration fireworks burst particles
+  // Bounded New Year's Observatory celebration fireworks multi-wave burst particles
   private fireworksMesh: THREE.InstancedMesh | null = null;
   private fireworksLife = 0;
+  private queuedFireworkWaves = 0;
+  private fireworkWaveIndex = 0;
   private readonly fireworkVelocities: Array<{ vx: number; vy: number; vz: number }> = [];
   private readonly fireworkOrigin = new THREE.Vector3(24, 15.5, -20);
+  private readonly fireworkOrigins: readonly THREE.Vector3[] = [
+    new THREE.Vector3(24, 15.5, -20),
+    new THREE.Vector3(8, 17.5, -14),
+    new THREE.Vector3(-12, 16.5, -16),
+    new THREE.Vector3(16, 18.0, -8),
+    new THREE.Vector3(0, 17.2, -18),
+  ];
   private readonly fireworkDummy = new THREE.Object3D();
+
+  // Bounded rising 3D Wish Lanterns launched from The Wishing Garden (1 draw call)
+  private wishLanternMesh: THREE.InstancedMesh | null = null;
+  private readonly wishLanterns: Array<{
+    active: boolean;
+    age: number;
+    maxAge: number;
+    startX: number;
+    startZ: number;
+    swayPhase: number;
+    riseSpeed: number;
+  }> = [];
+  private readonly lanternDummy = new THREE.Object3D();
 
   constructor() {
     this.root.name = 'VillagePlazaRoot';
@@ -78,6 +100,7 @@ export class VillagePlazaScene implements WorldScene {
     this.buildRoofIciclesAndSnowBoulders(palette);
     this.buildPerimeterFence(palette);
     this.buildObservatoryFireworks();
+    this.buildWishLanternPool();
 
     this.tracker.trackObject(this.root);
     this.threeScene.add(this.root);
@@ -131,7 +154,7 @@ export class VillagePlazaScene implements WorldScene {
       }
     }
 
-    // Bounded New Year's Observatory fireworks burst
+    // Bounded New Year's Observatory multi-wave celebration fireworks
     if (this.fireworksMesh && this.fireworksLife > 0) {
       this.fireworksLife = Math.max(0, this.fireworksLife - dt);
       const t = 1 - this.fireworksLife / 2.6;
@@ -150,13 +173,98 @@ export class VillagePlazaScene implements WorldScene {
       }
       this.fireworksMesh.instanceMatrix.needsUpdate = true;
       if (this.fireworksLife === 0) {
-        this.fireworksMesh.visible = false;
+        if (this.queuedFireworkWaves > 0) {
+          this.queuedFireworkWaves -= 1;
+          this.startNextFireworkBurst();
+        } else {
+          this.fireworksMesh.visible = false;
+        }
       }
+    }
+
+    // Gentle rising 3D glowing Wish Lanterns floating above The Wishing Garden
+    if (this.wishLanternMesh && this.wishLanterns.length > 0) {
+      let anyActive = false;
+      for (let i = 0; i < this.wishLanterns.length; i++) {
+        const lantern = this.wishLanterns[i]!;
+        if (!lantern.active) {
+          this.lanternDummy.position.set(0, -100, 0);
+          this.lanternDummy.scale.setScalar(0.001);
+          this.lanternDummy.updateMatrix();
+          this.wishLanternMesh.setMatrixAt(i, this.lanternDummy.matrix);
+          continue;
+        }
+
+        lantern.age += dt * (this.reducedMotion ? 0.45 : 1);
+        const progress = lantern.age / lantern.maxAge;
+        if (progress >= 1) {
+          lantern.active = false;
+          this.lanternDummy.position.set(0, -100, 0);
+          this.lanternDummy.scale.setScalar(0.001);
+          this.lanternDummy.updateMatrix();
+          this.wishLanternMesh.setMatrixAt(i, this.lanternDummy.matrix);
+          continue;
+        }
+
+        anyActive = true;
+        const fadeScale =
+          progress < 0.12
+            ? progress / 0.12
+            : progress > 0.82
+              ? Math.max(0.01, (1 - progress) / 0.18)
+              : 1;
+        const swayX = Math.sin(elapsed * 0.9 + lantern.swayPhase) * (0.4 + progress * 1.4);
+        const swayZ = Math.cos(elapsed * 0.75 + lantern.swayPhase) * (0.35 + progress * 1.2);
+        const y = 2.6 + lantern.age * lantern.riseSpeed;
+
+        this.lanternDummy.position.set(lantern.startX + swayX, y, lantern.startZ + swayZ);
+        this.lanternDummy.rotation.set(
+          Math.sin(elapsed + lantern.swayPhase) * 0.08,
+          elapsed * 0.4 + lantern.swayPhase,
+          Math.cos(elapsed + lantern.swayPhase) * 0.08,
+        );
+        this.lanternDummy.scale.setScalar(fadeScale);
+        this.lanternDummy.updateMatrix();
+        this.wishLanternMesh.setMatrixAt(i, this.lanternDummy.matrix);
+      }
+      this.wishLanternMesh.visible = anyActive;
+      this.wishLanternMesh.instanceMatrix.needsUpdate = true;
     }
   }
 
-  triggerObservatoryFireworks(): void {
+  triggerObservatoryFireworks(waves = 1): void {
     if (!this.fireworksMesh) return;
+    const clampedWaves = Math.max(1, Math.min(5, Math.round(waves)));
+    this.queuedFireworkWaves = Math.max(0, clampedWaves - 1);
+    this.startNextFireworkBurst();
+  }
+
+  /**
+   * Releases a warm glowing 3D paper sky lantern rising gently from The Wishing Garden well.
+   */
+  releaseWishLantern(): void {
+    if (!this.wishLanternMesh || this.wishLanterns.length === 0) return;
+    const well = getLandmarkById('wishing-garden').position;
+    // Reuse first inactive slot, or recycle the oldest lantern cleanly within bounded pool
+    let slot = this.wishLanterns.find((l) => !l.active);
+    if (!slot) {
+      slot = this.wishLanterns.reduce((oldest, curr) => (curr.age > oldest.age ? curr : oldest));
+    }
+    slot.active = true;
+    slot.age = 0;
+    slot.maxAge = 15 + Math.random() * 4;
+    slot.startX = well.x + (Math.random() - 0.5) * 1.6;
+    slot.startZ = well.z + (Math.random() - 0.5) * 1.6;
+    slot.swayPhase = Math.random() * Math.PI * 2;
+    slot.riseSpeed = 0.95 + Math.random() * 0.3;
+    this.wishLanternMesh.visible = true;
+  }
+
+  private startNextFireworkBurst(): void {
+    if (!this.fireworksMesh) return;
+    const origin = this.fireworkOrigins[this.fireworkWaveIndex % this.fireworkOrigins.length]!;
+    this.fireworkWaveIndex += 1;
+    this.fireworkOrigin.copy(origin);
     this.fireworksLife = 2.6;
     this.fireworksMesh.visible = true;
   }
@@ -188,6 +296,9 @@ export class VillagePlazaScene implements WorldScene {
     this.glowMaterialCache.clear();
     this.fireworksMesh = null;
     this.fireworkVelocities.length = 0;
+    this.queuedFireworkWaves = 0;
+    this.wishLanternMesh = null;
+    this.wishLanterns.length = 0;
     this.tracker.disposeAll();
   }
 
@@ -2297,6 +2408,44 @@ export class VillagePlazaScene implements WorldScene {
     }
 
     this.fireworksMesh = mesh;
+    this.root.add(mesh);
+  }
+
+  private buildWishLanternPool(): void {
+    const poolSize = 8;
+    const geo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.24, 0.16, 0.44, 8));
+    const mat = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xffe6b3,
+        emissive: 0xffa63d,
+        emissiveIntensity: 1.95,
+        roughness: 0.32,
+      }),
+    );
+    const mesh = new THREE.InstancedMesh(geo, mat, poolSize);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    mesh.name = 'RisingWishLanterns';
+
+    this.wishLanterns.length = 0;
+    for (let i = 0; i < poolSize; i++) {
+      this.wishLanterns.push({
+        active: false,
+        age: 0,
+        maxAge: 16,
+        startX: 0,
+        startZ: 0,
+        swayPhase: 0,
+        riseSpeed: 1.0,
+      });
+      this.lanternDummy.position.set(0, -100, 0);
+      this.lanternDummy.scale.setScalar(0.001);
+      this.lanternDummy.updateMatrix();
+      mesh.setMatrixAt(i, this.lanternDummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+
+    this.wishLanternMesh = mesh;
     this.root.add(mesh);
   }
 }

@@ -7,11 +7,13 @@ import {
   BookmarkCheck,
   Check,
   Copy,
+  Download,
   MailOpen,
   RefreshCw,
 } from '@lucide/vue';
 import HvBrandMark from '@/components/ui/HvBrandMark.vue';
 import type { PublishedLetter } from '@/contracts';
+import { downloadLetterKeepsakeImage } from '@/features/letters/letterCardExport';
 import {
   isLetterSavedLocally,
   toggleSaveLetterLocally,
@@ -27,6 +29,7 @@ const notFound = ref(false);
 const errorMessage = ref<string | null>(null);
 const savedLocally = ref(false);
 const copied = ref(false);
+const downloaded = ref(false);
 
 const paragraphs = computed<string[]>(() => {
   if (!letter.value) return [];
@@ -79,6 +82,17 @@ async function onCopy(): Promise<void> {
     }, 2400);
   } catch {
     // Ignore clipboard rejection gracefully
+  }
+}
+
+async function onDownloadCard(): Promise<void> {
+  if (!letter.value) return;
+  const ok = await downloadLetterKeepsakeImage(letter.value);
+  if (ok) {
+    downloaded.value = true;
+    setTimeout(() => {
+      downloaded.value = false;
+    }, 2400);
   }
 }
 
@@ -167,6 +181,12 @@ onMounted(() => {
             <Check v-if="copied" :size="16" aria-hidden="true" />
             <Copy v-else :size="16" aria-hidden="true" />
             <span>{{ copied ? 'Copied' : 'Copy Text' }}</span>
+          </button>
+
+          <button type="button" class="hv-action-btn" @click="onDownloadCard">
+            <Check v-if="downloaded" :size="16" aria-hidden="true" />
+            <Download v-else :size="16" aria-hidden="true" />
+            <span>{{ downloaded ? 'Saved Card' : 'Save Image' }}</span>
           </button>
 
           <RouterLink to="/" class="hv-primary-link">Explore the 3D Christmas Village</RouterLink>

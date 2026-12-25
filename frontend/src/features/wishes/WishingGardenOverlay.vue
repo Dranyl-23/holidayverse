@@ -15,6 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
+  'wish-placed': [];
 }>();
 
 const tab = ref<'stars' | 'leave' | 'private'>('stars');
@@ -71,6 +72,7 @@ async function onSubmitWish(): Promise<void> {
     });
     content.value = '';
     alias.value = '';
+    emit('wish-placed');
   } catch (err) {
     submitError.value = err instanceof Error ? err.message : 'Could not save your wish right now.';
   } finally {

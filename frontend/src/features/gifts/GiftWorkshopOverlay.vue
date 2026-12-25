@@ -12,6 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
+  'gift-unwrapped': [];
 }>();
 
 const worldStore = useWorldStore();
@@ -255,6 +256,7 @@ async function onDrawGift(category: string | null = selectedCategory.value): Pro
         ...drawnHistory.value.filter((id) => id !== res.gift!.public_id),
       ].slice(0, 40);
       stage.value = 'revealed';
+      emit('gift-unwrapped');
       await nextTick();
       playRevealCardEntrance();
     } else {

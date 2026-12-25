@@ -26,6 +26,10 @@ import { useWorldStore } from '@/app/stores/worldStore';
 import { WorldManager, type WorldTelemetry } from '@/world/core/WorldManager';
 import type { ActiveInspectionCard } from '@/world/scenes/villageInteractables';
 import { VILLAGE_LANDMARKS, getLandmarkById } from '@/world/scenes/villageTopology';
+import {
+  computeMonotonicRemainingMs,
+} from '@/features/celebrations/countdownClock';
+import { fetchAuthoritativeTime } from '@/services/destinationsService';
 import DestinationInspectModal from './DestinationInspectModal.vue';
 import InteractionPromptHud from './InteractionPromptHud.vue';
 import MobileControlsOverlay from './MobileControlsOverlay.vue';
@@ -84,6 +88,13 @@ let closeLetterDeskCallback: (() => void) | null = null;
 const activeDestinationExperience = ref<DestinationId | null>(null);
 let closeDestinationCallback: (() => void) | null = null;
 const cabinMix = ref<CabinAudioMix>({ fire: 0.45, wind: 0.65, chimes: 0.5 });
+
+// Authoritative Philippine-time (Asia/Manila) automatic Midnight 2027 Fireworks Finale watcher
+const midnightBannerVisible = ref(false);
+let midnightSyncedRemainingMs: number | null = null;
+let midnightSyncedMonotonicMs = 0;
+let midnightAlreadyCelebrated = false;
+let midnightTickTimer: ReturnType<typeof setInterval> | null = null;
 
 const activeLandmark = computed(() =>
   getLandmarkById(activeSceneId.value === 'letter-house' ? 'letter-house' : props.focusedLandmark),
@@ -182,6 +193,7 @@ async function mountWorld(): Promise<void> {
         },
         onReady: () => {
           isLoading.value = false;
+          void initMidnightWatcher();
           if (props.focusedLandmark !== 'christmas-village') {
             worldManager?.travelToLandmark(props.focusedLandmark);
           }
@@ -454,7 +466,70 @@ function onCloseDestinationExperience(): void {
 }
 
 function onTriggerFireworks(): void {
-  worldManager?.triggerObservatoryFireworks();
+  worldManager?.triggerObservatoryFireworks(3);
+}
+
+function onGiftUnwrapped(): void {
+  worldManager?.playFestiveChime('gift');
+}
+
+function onWishPlaced(): void {
+  worldManager?.releaseWishLantern();
+}
+
+function onKindnessShared(): void {
+  worldManager?.playFestiveChime('kindness');
+}
+
+function launchMidnightCelebration(): void {
+  if (midnightAlreadyCelebrated) return;
+  midnightAlreadyCelebrated = true;
+  midnightBannerVisible.value = true;
+  worldManager?.playFestiveChime('gift');
+  worldManager?.triggerObservatoryFireworks(5);
+}
+
+async function initMidnightWatcher(): Promise<void> {
+  try {
+    const t0 = performance.now();
+    const snapshot = await fetchAuthoritativeTime();
+    const rttHalf = (performance.now() - t0) / 2;
+    midnightSyncedRemainingMs = Math.max(0, snapshot.remaining_ms - rttHalf);
+    midnightSyncedMonotonicMs = performance.now();
+
+    if (snapshot.has_arrived || midnightSyncedRemainingMs === 0) {
+      // Only celebrate automatically if arriving during the first 10 minutes after midnight
+      // so visitors arriving days later don't get startled on every reload.
+      const elapsedSinceMidnight = snapshot.server_epoch_ms - snapshot.target_epoch_ms;
+      if (elapsedSinceMidnight >= 0 && elapsedSinceMidnight < 600_000) {
+        launchMidnightCelebration();
+      } else {
+        midnightAlreadyCelebrated = true;
+      }
+      return;
+    }
+
+    if (midnightTickTimer !== null) {
+      clearInterval(midnightTickTimer);
+    }
+    midnightTickTimer = setInterval(() => {
+      if (midnightSyncedRemainingMs === null || midnightAlreadyCelebrated) return;
+      const remaining = computeMonotonicRemainingMs(
+        midnightSyncedRemainingMs,
+        midnightSyncedMonotonicMs,
+        performance.now(),
+      );
+      if (remaining === 0) {
+        launchMidnightCelebration();
+        if (midnightTickTimer !== null) {
+          clearInterval(midnightTickTimer);
+          midnightTickTimer = null;
+        }
+      }
+    }, 1000);
+  } catch {
+    // Non-blocking: Observatory overlay has its own retryable time sync
+  }
 }
 
 function onUpdateCabinMix(mix: CabinAudioMix): void {
@@ -585,6 +660,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (midnightTickTimer !== null) {
+    clearInterval(midnightTickTimer);
+    midnightTickTimer = null;
+  }
   if (mountDeferredObserver) {
     mountDeferredObserver.disconnect();
     mountDeferredObserver = null;
@@ -722,6 +801,18 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
+      <!-- Automatic Philippine-Time New Year 2027 Midnight Celebration Banner -->
+      <div v-if="midnightBannerVisible" class="hv-midnight-toast" role="status" aria-live="polite">
+        <Sparkles :size="15" aria-hidden="true" />
+        <span>Happy New Year 2027! Celebrating midnight in Philippine Time.</span>
+        <button type="button" class="hv-midnight-replay" @click="worldManager?.triggerObservatoryFireworks(5)">
+          Replay Fireworks
+        </button>
+        <button type="button" class="hv-toast-close" @click="midnightBannerVisible = false">
+          Dismiss
+        </button>
+      </div>
+
       <!-- Friendly Recoverable Notice Toast -->
       <div v-if="interactionError" class="hv-error-toast" role="alert">
         <span>{{ interactionError }}</span>
@@ -834,14 +925,17 @@ onBeforeUnmount(() => {
     <GiftWorkshopOverlay
       :open="activeDestinationExperience === 'gift-workshop'"
       @close="onCloseDestinationExperience"
+      @gift-unwrapped="onGiftUnwrapped"
     />
     <WishingGardenOverlay
       :open="activeDestinationExperience === 'wishing-garden'"
       @close="onCloseDestinationExperience"
+      @wish-placed="onWishPlaced"
     />
     <KindnessSquareOverlay
       :open="activeDestinationExperience === 'kindness-square'"
       @close="onCloseDestinationExperience"
+      @kindness-shared="onKindnessShared"
     />
     <MemoryLaneOverlay
       :open="activeDestinationExperience === 'memory-lane'"
@@ -1234,6 +1328,35 @@ onBeforeUnmount(() => {
 }
 
 /* Telemetry & Notice Toast */
+.hv-midnight-toast {
+  align-self: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0.55rem 1rem;
+  border-radius: var(--hv-radius-pill);
+  background: linear-gradient(135deg, rgba(3, 52, 30, 0.94), rgba(14, 78, 44, 0.94));
+  border: 1px solid rgba(235, 198, 122, 0.65);
+  box-shadow: 0 12px 30px rgba(2, 24, 14, 0.42);
+  color: #fff8eb;
+  font-size: 0.82rem;
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+.hv-midnight-replay {
+  min-height: 28px;
+  padding: 0.2rem 0.7rem;
+  border-radius: var(--hv-radius-pill);
+  border: none;
+  background: var(--hv-accent-vermilion);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
 .hv-telemetry {
   align-self: flex-end;
   display: flex;

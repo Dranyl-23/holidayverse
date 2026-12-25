@@ -6,6 +6,7 @@ import {
   BookmarkCheck,
   Check,
   Copy,
+  Download,
   ExternalLink,
   MailOpen,
   RefreshCw,
@@ -15,6 +16,7 @@ import {
 } from '@lucide/vue';
 import type { LetterCategory, LetterCategorySlug, PublishedLetter } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
+import { downloadLetterKeepsakeImage } from '@/features/letters/letterCardExport';
 import {
   createInitialLetterContext,
   transitionLetterMachine,
@@ -67,6 +69,7 @@ const readingBodyRef = ref<HTMLElement | null>(null);
 
 // Action feedback
 const copyFeedback = ref(false);
+const downloadFeedback = ref(false);
 const shareFeedback = ref<string | null>(null);
 const isCurrentSaved = ref(false);
 
@@ -408,6 +411,18 @@ async function onCopyLetter(): Promise<void> {
   }
 }
 
+async function onDownloadCard(): Promise<void> {
+  const letter = machine.value.currentLetter;
+  if (!letter) return;
+  const ok = await downloadLetterKeepsakeImage(letter);
+  if (ok) {
+    downloadFeedback.value = true;
+    setTimeout(() => {
+      downloadFeedback.value = false;
+    }, 2400);
+  }
+}
+
 async function onShareLetter(): Promise<void> {
   const url = shareUrl.value;
   if (!url) return;
@@ -733,6 +748,12 @@ onBeforeUnmount(() => {
                 <Check v-if="copyFeedback" :size="16" aria-hidden="true" />
                 <Copy v-else :size="16" aria-hidden="true" />
                 <span>{{ copyFeedback ? 'Copied' : 'Copy' }}</span>
+              </button>
+
+              <button type="button" class="hv-action-pill" @click="onDownloadCard">
+                <Check v-if="downloadFeedback" :size="16" aria-hidden="true" />
+                <Download v-else :size="16" aria-hidden="true" />
+                <span>{{ downloadFeedback ? 'Saved Card' : 'Save Image' }}</span>
               </button>
 
               <button type="button" class="hv-action-pill" @click="onShareLetter">

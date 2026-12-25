@@ -1,7 +1,10 @@
 import type { CabinAudioMix } from '@/contracts';
 
+export type FootstepSurface = 'snow' | 'cobble' | 'wood';
+export type FestiveChimeVariant = 'gift' | 'wish' | 'kindness' | 'portal';
+
 /**
- * Strictly opt-in winter village & Cozy Cabin multi-channel ambience engine.
+ * Strictly opt-in winter village & Cozy Cabin multi-channel ambience + procedural SFX engine.
  * Never constructs or resumes an AudioContext until the visitor explicitly enables audio.
  */
 export class AudioManager {
@@ -11,6 +14,7 @@ export class AudioManager {
   private fireGain: GainNode | null = null;
   private noiseSource: AudioBufferSourceNode | null = null;
   private fireSource: AudioBufferSourceNode | null = null;
+  private sfxNoiseBuffer: AudioBuffer | null = null;
   private chimeTimer: ReturnType<typeof setInterval> | null = null;
 
   private enabled = false;
@@ -117,10 +121,182 @@ export class AudioManager {
     this.windGain = null;
     this.fireGain = null;
     this.masterGain = null;
+    this.sfxNoiseBuffer = null;
 
     if (this.ctx) {
       void this.ctx.close().catch(() => undefined);
       this.ctx = null;
+    }
+  }
+
+  /**
+   * Plays a subtle procedural winter footstep matched to the surface underfoot.
+   * Strictly silent unless the visitor explicitly turned Winter Sounds on.
+   */
+  playFootstep(surface: FootstepSurface): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const jitter = 0.92 + Math.random() * 0.16;
+
+    if (surface === 'snow' && this.sfxNoiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.sfxNoiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(920 * jitter, now);
+      filter.Q.setValueAtTime(1.4, now);
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.exponentialRampToValueAtTime(0.16, now + 0.025);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+
+      src.connect(filter);
+      filter.connect(env);
+      env.connect(this.masterGain);
+      src.start(now, Math.random() * 0.15, 0.13);
+      return;
+    }
+
+    // Cobble or warm oak plank tap
+    const osc = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+    const isWood = surface === 'wood';
+    osc.type = isWood ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime((isWood ? 155 : 225) * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime((isWood ? 88 : 118) * jitter, now + 0.065);
+
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.exponentialRampToValueAtTime(isWood ? 0.13 : 0.1, now + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+
+    osc.connect(env);
+    env.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.085);
+  }
+
+  /**
+   * Soft parchment rustle + gentle two-note celesta chord as a wax-sealed envelope opens.
+   */
+  playEnvelopeUnseal(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    if (this.sfxNoiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.sfxNoiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1600, now);
+      filter.frequency.exponentialRampToValueAtTime(2800, now + 0.22);
+      filter.Q.setValueAtTime(1.8, now);
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.exponentialRampToValueAtTime(0.14, now + 0.06);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+
+      src.connect(filter);
+      filter.connect(env);
+      env.connect(this.masterGain);
+      src.start(now, 0, 0.28);
+    }
+
+    this.scheduleChimeSequence([659.25, 987.77], 0.12, 0.14, 0.11);
+  }
+
+  /**
+   * Plays a crystalline music-box celesta arpeggio for gifts, wishes, kindness, or doorways.
+   */
+  playFestiveChime(variant: FestiveChimeVariant = 'gift'): void {
+    if (!this.canPlaySfx()) return;
+    const sequences: Record<FestiveChimeVariant, number[]> = {
+      gift: [523.25, 659.25, 783.99, 1046.5],
+      wish: [587.33, 880.0, 1174.66],
+      kindness: [698.46, 880.0],
+      portal: [392.0, 587.33],
+    };
+    this.scheduleChimeSequence(sequences[variant], 0.0, 0.095, 0.12);
+  }
+
+  /**
+   * Distant muffled firework aerial pop + delicate winter-sky sparkle tail.
+   */
+  playFireworkPop(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    const thump = this.ctx.createOscillator();
+    const thumpEnv = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(115, now);
+    thump.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+
+    thumpEnv.gain.setValueAtTime(0.0001, now);
+    thumpEnv.gain.exponentialRampToValueAtTime(0.22, now + 0.014);
+    thumpEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+    thump.connect(thumpEnv);
+    thumpEnv.connect(this.masterGain);
+    thump.start(now);
+    thump.stop(now + 0.26);
+
+    if (this.sfxNoiseBuffer) {
+      const sparkle = this.ctx.createBufferSource();
+      sparkle.buffer = this.sfxNoiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(3200, now + 0.04);
+
+      const sEnv = this.ctx.createGain();
+      sEnv.gain.setValueAtTime(0.0001, now + 0.04);
+      sEnv.gain.exponentialRampToValueAtTime(0.14, now + 0.09);
+      sEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+
+      sparkle.connect(hp);
+      hp.connect(sEnv);
+      sEnv.connect(this.masterGain);
+      sparkle.start(now + 0.04, 0, 0.34);
+    }
+  }
+
+  private canPlaySfx(): boolean {
+    return (
+      !this.disposed &&
+      this.enabled &&
+      !this.hiddenMuted &&
+      this.ctx !== null &&
+      this.masterGain !== null &&
+      this.ctx.state === 'running'
+    );
+  }
+
+  private scheduleChimeSequence(
+    frequencies: readonly number[],
+    initialDelaySec: number,
+    spacingSec: number,
+    peakGain: number,
+  ): void {
+    if (!this.ctx || !this.masterGain) return;
+    const baseTime = this.ctx.currentTime + initialDelaySec;
+
+    for (let i = 0; i < frequencies.length; i++) {
+      const freq = frequencies[i]!;
+      const t0 = baseTime + i * spacingSec;
+      const osc = this.ctx.createOscillator();
+      const env = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.exponentialRampToValueAtTime(peakGain, t0 + 0.018);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.95);
+
+      osc.connect(env);
+      env.connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + 1.0);
     }
   }
 
@@ -200,12 +376,21 @@ export class AudioManager {
     fireGain.connect(masterGain);
     fireSource.start();
 
+    // Reusable short noise buffer for snow footsteps, parchment rustle & firework sparkles
+    const sfxBufferSize = Math.floor(ctx.sampleRate * 0.45);
+    const sfxNoiseBuffer = ctx.createBuffer(1, sfxBufferSize, ctx.sampleRate);
+    const sfxChan = sfxNoiseBuffer.getChannelData(0);
+    for (let i = 0; i < sfxBufferSize; i++) {
+      sfxChan[i] = Math.random() * 2 - 1;
+    }
+
     this.ctx = ctx;
     this.masterGain = masterGain;
     this.windGain = windGain;
     this.fireGain = fireGain;
     this.noiseSource = windSource;
     this.fireSource = fireSource;
+    this.sfxNoiseBuffer = sfxNoiseBuffer;
   }
 
   private applyChannelGains(): void {
