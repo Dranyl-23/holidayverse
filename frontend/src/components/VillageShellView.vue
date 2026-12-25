@@ -381,20 +381,32 @@ onMounted(() => {
         </p>
       </section>
 
-      <!-- Uppercase Evergreen Marquee Ticker (paused automatically when reduced motion is enabled) -->
+      <!-- Uppercase Evergreen Marquee Ticker (controlled cleanly by Gentle Motion preference) -->
       <section class="hv-marquee-wrap" aria-label="HolidayVerse destinations ticker">
         <div
           class="hv-marquee-track"
           :class="{ 'hv-marquee-track--static': worldStore.reducedMotion }"
         >
-          <span
-            v-for="(label, idx) in [...marqueeDestinations, ...marqueeDestinations]"
-            :key="`${label}-${idx}`"
-            class="hv-marquee-item"
-          >
-            <span>{{ label }}</span>
-            <span class="hv-marquee-star" aria-hidden="true">*</span>
-          </span>
+          <div class="hv-marquee-group">
+            <span
+              v-for="label in marqueeDestinations"
+              :key="`a-${label}`"
+              class="hv-marquee-item"
+            >
+              <span>{{ label }}</span>
+              <span class="hv-marquee-star" aria-hidden="true">*</span>
+            </span>
+          </div>
+          <div v-if="!worldStore.reducedMotion" class="hv-marquee-group" aria-hidden="true">
+            <span
+              v-for="label in marqueeDestinations"
+              :key="`b-${label}`"
+              class="hv-marquee-item"
+            >
+              <span>{{ label }}</span>
+              <span class="hv-marquee-star" aria-hidden="true">*</span>
+            </span>
+          </div>
         </div>
       </section>
 
@@ -1056,43 +1068,75 @@ onMounted(() => {
 
 /* Marquee Strip */
 .hv-marquee-wrap {
+  position: relative;
   overflow: hidden;
   padding: var(--hv-space-4) 0;
   border-top: 1px solid var(--hv-border-light);
   border-bottom: 1px solid var(--hv-border-light);
 }
 
+.hv-marquee-wrap::before,
+.hv-marquee-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(24px, 5vw, 64px);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hv-marquee-wrap::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--hv-bg-cream) 0%, rgba(248, 245, 241, 0) 100%);
+}
+
+.hv-marquee-wrap::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--hv-bg-cream) 0%, rgba(248, 245, 241, 0) 100%);
+}
+
 .hv-marquee-track {
   display: flex;
   align-items: center;
-  gap: var(--hv-space-5);
   width: max-content;
   will-change: transform;
-  animation: hv-marquee 34s linear infinite;
+  animation: hv-marquee 32s linear infinite;
+}
+
+.hv-marquee-wrap:hover .hv-marquee-track:not(.hv-marquee-track--static) {
+  animation-play-state: paused;
+}
+
+.hv-marquee-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--hv-space-5);
+  padding-right: var(--hv-space-5);
 }
 
 .hv-marquee-track--static {
   animation: none;
-  flex-wrap: wrap;
-  width: auto;
+  width: 100%;
   justify-content: center;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .hv-marquee-track {
-    animation: none;
-    flex-wrap: wrap;
-    width: auto;
-    justify-content: center;
-  }
+.hv-marquee-track--static .hv-marquee-group {
+  flex-shrink: 1;
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding-right: 0;
+  row-gap: var(--hv-space-3);
 }
 
 @keyframes hv-marquee {
   from {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
