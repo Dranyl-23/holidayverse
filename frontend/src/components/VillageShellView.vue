@@ -105,7 +105,6 @@ onMounted(() => {
           <HvBrandMark :size="34" />
           <span class="hv-wordmark-text">
             <span class="hv-wordmark-serif">HolidayVerse</span>
-            <span class="hv-asterisk" aria-hidden="true">*</span>
           </span>
         </a>
 
@@ -420,7 +419,6 @@ onMounted(() => {
         <HvBrandMark :size="28" />
         <span class="hv-wordmark-text">
           <span class="hv-wordmark-serif">HolidayVerse 2026</span>
-          <span class="hv-asterisk" aria-hidden="true">*</span>
         </span>
       </div>
       <p class="hv-footer-note">
@@ -482,14 +480,6 @@ onMounted(() => {
   line-height: 1;
   color: var(--hv-ink-primary);
   letter-spacing: -0.01em;
-}
-
-.hv-asterisk {
-  color: var(--hv-accent-vermilion);
-  font-family: var(--hv-font-display);
-  font-weight: 700;
-  font-size: 1.55rem;
-  line-height: 1;
 }
 
 .hv-nav-links {

@@ -21,7 +21,6 @@ function goBackSafely(): void {
         <HvBrandMark :size="34" />
         <span class="hv-wordmark-text">
           <span class="hv-wordmark-serif">HolidayVerse</span>
-          <span class="hv-asterisk" aria-hidden="true">*</span>
         </span>
       </RouterLink>
 
@@ -114,14 +113,6 @@ function goBackSafely(): void {
   font-size: 1.9rem;
   line-height: 1;
   color: var(--hv-ink-primary);
-}
-
-.hv-asterisk {
-  color: var(--hv-accent-vermilion);
-  font-family: var(--hv-font-display);
-  font-weight: 700;
-  font-size: 1.55rem;
-  line-height: 1;
 }
 
 .hv-404-main {
