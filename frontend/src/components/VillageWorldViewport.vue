@@ -30,6 +30,7 @@ import {
   computeMonotonicRemainingMs,
 } from '@/features/celebrations/countdownClock';
 import { fetchAuthoritativeTime } from '@/services/destinationsService';
+import HvBrandMark from '@/components/ui/HvBrandMark.vue';
 import DestinationInspectModal from './DestinationInspectModal.vue';
 import InteractionPromptHud from './InteractionPromptHud.vue';
 import MobileControlsOverlay from './MobileControlsOverlay.vue';
@@ -65,6 +66,15 @@ let worldManager: WorldManager | null = null;
 
 const isLoading = ref(true);
 const loadPercent = ref(0);
+const isSceneTransitioning = ref(false);
+const transitionTargetScene = ref<DestinationId>('christmas-village');
+let sceneTransitionReleaseTimer: ReturnType<typeof setTimeout> | null = null;
+
+const loadStatusMessage = computed(() => {
+  if (loadPercent.value < 35) return 'Shaping the snowy alpine plaza…';
+  if (loadPercent.value < 75) return 'Hanging warm village lanterns…';
+  return 'Opening the village gates…';
+});
 const runtimeError = ref<string | null>(null);
 const interactionError = ref<string | null>(null);
 const contextLost = ref(false);
@@ -243,6 +253,23 @@ async function mountWorld(): Promise<void> {
           if (activeDestinationExperience.value !== null) {
             activeDestinationExperience.value = null;
             closeDestinationCallback = null;
+          }
+        },
+        onSceneTransitionChanged: (transitioning, targetScene) => {
+          if (sceneTransitionReleaseTimer !== null) {
+            clearTimeout(sceneTransitionReleaseTimer);
+            sceneTransitionReleaseTimer = null;
+          }
+          transitionTargetScene.value = targetScene;
+          if (transitioning) {
+            isSceneTransitioning.value = true;
+          } else {
+            // Brief smooth hold so scene geometry & first lit frame settle cleanly before veil lifts
+            const holdMs = worldStore.reducedMotion ? 40 : 220;
+            sceneTransitionReleaseTimer = setTimeout(() => {
+              sceneTransitionReleaseTimer = null;
+              isSceneTransitioning.value = false;
+            }, holdMs);
           }
         },
         onLetterDeskOpened: (onCloseComplete) => {
@@ -660,6 +687,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (sceneTransitionReleaseTimer !== null) {
+    clearTimeout(sceneTransitionReleaseTimer);
+    sceneTransitionReleaseTimer = null;
+  }
   if (midnightTickTimer !== null) {
     clearInterval(midnightTickTimer);
     midnightTickTimer = null;
@@ -1093,20 +1124,54 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Loading Progress Overlay -->
-    <div v-if="isLoading" class="hv-overlay" role="status" aria-live="polite">
-      <div class="hv-overlay-card">
-        <span class="hv-overlay-kicker">GETTING THE VILLAGE READY</span>
-        <h3>Lighting the Christmas Plaza…</h3>
-        <div class="hv-progress-bar">
-          <div class="hv-progress-fill" :style="{ width: `${loadPercent}%` }" />
+    <!-- Smooth 3D Village Loading Curtain -->
+    <Transition name="hv-veil">
+      <div
+        v-if="isLoading"
+        class="hv-overlay hv-overlay--loader"
+        :class="{ 'hv-overlay--calm': worldStore.reducedMotion }"
+        role="status"
+        aria-live="polite"
+      >
+        <div class="hv-loader-card">
+          <div class="hv-loader-emblem">
+            <span class="hv-loader-ring" aria-hidden="true" />
+            <HvBrandMark :size="56" />
+          </div>
+          <span class="hv-loader-kicker">HOLIDAYVERSE 2026</span>
+          <h3 class="hv-loader-title">Lighting the Christmas Plaza…</h3>
+          <p class="hv-loader-step">{{ loadStatusMessage }}</p>
+          <div class="hv-progress-bar">
+            <div class="hv-progress-fill" :style="{ width: `${Math.max(8, loadPercent)}%` }" />
+          </div>
+          <span class="hv-progress-label">{{ loadPercent }}%</span>
         </div>
-        <span class="hv-progress-label">{{ loadPercent }}%</span>
       </div>
-    </div>
+    </Transition>
+
+    <!-- Silky Scene Transition Curtain (Plaza <-> Letter House) -->
+    <Transition name="hv-scene-veil">
+      <div
+        v-if="!isLoading && isSceneTransitioning"
+        class="hv-scene-curtain"
+        role="status"
+        aria-live="polite"
+      >
+        <div class="hv-scene-pill">
+          <HvBrandMark :size="30" />
+          <span>
+            {{
+              transitionTargetScene === 'letter-house'
+                ? 'Stepping into The Letter House…'
+                : 'Returning to Christmas Plaza…'
+            }}
+          </span>
+        </div>
+      </div>
+    </Transition>
 
     <!-- Friendly Recovery Overlay -->
-    <div v-else-if="runtimeError || contextLost" class="hv-overlay" role="alert">
+    <div v-if="!isLoading && (runtimeError || contextLost)" class="hv-overlay" role="alert">
       <div class="hv-overlay-card">
         <span class="hv-overlay-kicker">3D VIEW PAUSED</span>
         <h3>
@@ -1693,19 +1758,182 @@ onBeforeUnmount(() => {
   color: var(--hv-ink-primary);
 }
 
+.hv-overlay--loader {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(12, 92, 54, 0.64), transparent 62%),
+    linear-gradient(155deg, rgba(2, 29, 17, 0.96) 0%, rgba(3, 46, 26, 0.96) 100%);
+  backdrop-filter: blur(12px);
+}
+
+.hv-loader-card {
+  width: min(390px, 100%);
+  padding: clamp(1.5rem, 3.6vw, 2.25rem);
+  border-radius: var(--hv-radius-lg);
+  background: rgba(3, 40, 23, 0.74);
+  border: 1px solid rgba(235, 198, 122, 0.34);
+  box-shadow: 0 24px 60px rgba(1, 18, 10, 0.45);
+  color: #fff9ef;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.72rem;
+}
+
+.hv-loader-emblem {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 0.25rem;
+}
+
+.hv-loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(235, 198, 122, 0.22);
+  border-top-color: #f4ca76;
+  border-right-color: #ff5a26;
+  animation: hv-loader-spin 1.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes hv-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hv-loader-kicker {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #7eeab5;
+}
+
+.hv-loader-title {
+  margin: 0;
+  font-family: var(--hv-font-editorial);
+  font-size: clamp(1.55rem, 3.6vw, 1.95rem);
+  font-weight: 400;
+  color: #fff9ef;
+}
+
+.hv-loader-step {
+  margin: 0 0 0.25rem;
+  font-size: 0.84rem;
+  color: rgba(235, 242, 237, 0.78);
+}
+
 .hv-progress-bar {
+  position: relative;
   width: 100%;
-  height: 8px;
+  height: 6px;
   border-radius: var(--hv-radius-pill);
-  background: rgba(0, 96, 52, 0.12);
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
 }
 
 .hv-progress-fill {
+  position: relative;
   height: 100%;
   border-radius: var(--hv-radius-pill);
-  background: linear-gradient(90deg, var(--hv-brand-green), var(--hv-brand-emerald-bright));
-  transition: width 220ms ease;
+  background: linear-gradient(90deg, #00b865 0%, #f4ca76 62%, #ff5a26 100%);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.hv-progress-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: hv-bar-gleam 1.4s ease-in-out infinite;
+}
+
+@keyframes hv-bar-gleam {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(120%, 0, 0);
+  }
+}
+
+.hv-progress-label {
+  font-family: var(--hv-font-mono);
+  font-size: 0.74rem;
+  color: rgba(244, 202, 118, 0.9);
+}
+
+.hv-scene-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 29, 17, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.hv-scene-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 1.25rem 0.65rem 0.75rem;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(3, 40, 23, 0.94);
+  border: 1px solid rgba(235, 198, 122, 0.42);
+  box-shadow: 0 18px 40px rgba(1, 18, 10, 0.45);
+  color: #fff9ef;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.hv-veil-enter-active,
+.hv-veil-leave-active {
+  transition:
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hv-veil-enter-from,
+.hv-veil-leave-to {
+  opacity: 0;
+  transform: scale(1.02);
+}
+
+.hv-scene-veil-enter-active,
+.hv-scene-veil-leave-active {
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hv-scene-veil-enter-from,
+.hv-scene-veil-leave-to {
+  opacity: 0;
+}
+
+.hv-overlay--calm .hv-loader-ring,
+.hv-overlay--calm .hv-progress-fill::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv-loader-ring,
+  .hv-progress-fill::after {
+    animation: none;
+  }
+
+  .hv-veil-enter-active,
+  .hv-veil-leave-active {
+    transition: opacity 160ms ease;
+  }
+
+  .hv-veil-enter-from,
+  .hv-veil-leave-to {
+    transform: none;
+  }
 }
 
 .hv-progress-label {

@@ -59,6 +59,7 @@ export interface WorldManagerCallbacks {
   onPromptChanged?: (prompt: ActiveInteractionPrompt | null) => void;
   onInspectionCardChanged?: (card: ActiveInspectionCard | null) => void;
   onSceneChanged?: (sceneId: DestinationId) => void;
+  onSceneTransitionChanged?: (transitioning: boolean, targetScene: DestinationId) => void;
   onLetterDeskOpened?: (onCloseComplete: () => void) => void;
   onDestinationExperienceOpened?: (id: DestinationId, onCloseComplete: () => void) => void;
   onDestinationExperienceClosed?: () => void;
@@ -405,6 +406,7 @@ export class WorldManager {
     this.interactionManager.clearAll();
     this.inputManager.setLocked(true);
     this.playerController.setLocked(true);
+    this.callbacks.onSceneTransitionChanged?.(true, 'letter-house');
 
     try {
       await this.sceneManager.loadScene('letter-house');
@@ -417,6 +419,7 @@ export class WorldManager {
     } finally {
       this.inputManager.setLocked(this.isPaused);
       this.playerController.setLocked(this.isPaused);
+      this.callbacks.onSceneTransitionChanged?.(false, 'letter-house');
       this.emitTelemetrySnapshot(0);
     }
   }
@@ -431,6 +434,7 @@ export class WorldManager {
     this.interactionManager.clearAll();
     this.inputManager.setLocked(true);
     this.playerController.setLocked(true);
+    this.callbacks.onSceneTransitionChanged?.(true, 'christmas-village');
 
     try {
       await this.sceneManager.loadScene('christmas-village');
@@ -450,6 +454,7 @@ export class WorldManager {
     } finally {
       this.inputManager.setLocked(this.isPaused);
       this.playerController.setLocked(this.isPaused);
+      this.callbacks.onSceneTransitionChanged?.(false, 'christmas-village');
       this.emitTelemetrySnapshot(0);
     }
   }
