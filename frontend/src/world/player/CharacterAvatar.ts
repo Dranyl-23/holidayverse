@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerAnimationState } from '@/contracts';
 import { ResourceTracker } from '@/world/core/ResourceTracker';
+import { createContactShadowTexture } from '@/world/environment/proceduralTextures';
 
 /**
  * Storybook-detailed winter traveler avatar aligned with HolidayVerse's Editorial Evergreen palette:
@@ -192,6 +193,19 @@ export class CharacterAvatar {
     buckle.position.set(0, 0.94, 0.305);
     this.bodyPivot.add(buckle);
 
+    // Subtle brushed-brass wool coat buttons down the upper front placket
+    const buttonGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.024, 10, 8));
+    for (const [by, bz] of [
+      [1.19, 0.255],
+      [1.08, 0.278],
+      [0.8, 0.325],
+    ] as const) {
+      const btn = new THREE.Mesh(buttonGeo, brassMat);
+      btn.scale.set(1, 1, 0.55);
+      btn.position.set(0, by, bz);
+      this.bodyPivot.add(btn);
+    }
+
     // Cozy layered evergreen knit scarf + draped trailing end
     const scarfRing = new THREE.Mesh(
       this.tracker.trackGeometry(new THREE.TorusGeometry(0.22, 0.072, 12, 24)),
@@ -379,23 +393,37 @@ export class CharacterAvatar {
     this.leftArm = makeArm(-0.33);
     this.rightArm = makeArm(0.33);
 
-    // Warm handheld brass pocket lantern carried in the left hand casting soft golden snow glow
+    // Warm handheld brass pocket lantern with cage ribs & carrying ring casting soft golden glow
     const lanternGroup = new THREE.Group();
     lanternGroup.position.set(-0.02, -0.58, 0.06);
 
+    const lanternRing = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.036, 0.008, 6, 12)),
+      brassMat,
+    );
+    lanternRing.position.y = 0.145;
+
     const lanternCap = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.ConeGeometry(0.085, 0.08, 6)),
+      this.tracker.trackGeometry(new THREE.ConeGeometry(0.088, 0.08, 6)),
       brassMat,
     );
     lanternCap.position.y = 0.095;
 
     const lanternBulb = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.068, 0.055, 0.14, 6)),
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.064, 0.052, 0.14, 6)),
       lanternGlassMat,
     );
 
+    const ribGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.007, 0.007, 0.15, 5));
+    for (let r = 0; r < 4; r++) {
+      const ang = (r / 4) * Math.PI * 2 + Math.PI / 4;
+      const rib = new THREE.Mesh(ribGeo, brassMat);
+      rib.position.set(Math.cos(ang) * 0.065, 0, Math.sin(ang) * 0.065);
+      lanternGroup.add(rib);
+    }
+
     const lanternBase = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.072, 0.082, 0.035, 6)),
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.072, 0.084, 0.035, 6)),
       brassMat,
     );
     lanternBase.position.y = -0.085;
@@ -403,8 +431,28 @@ export class CharacterAvatar {
     this.handLanternLight = new THREE.PointLight(0xffba5c, 2.6, 6.5, 1.8);
     this.handLanternLight.position.set(0, 0, 0.05);
 
-    lanternGroup.add(lanternCap, lanternBulb, lanternBase, this.handLanternLight);
+    lanternGroup.add(lanternRing, lanternCap, lanternBulb, lanternBase, this.handLanternLight);
     this.leftArm.add(lanternGroup);
+
+    // Soft grounded contact shadow disc beneath the traveler's boots (eliminates any floating look)
+    const contactTex = createContactShadowTexture(this.tracker);
+    if (contactTex) {
+      const shadowDisc = new THREE.Mesh(
+        this.tracker.trackGeometry(new THREE.PlaneGeometry(0.95, 0.95)),
+        this.tracker.trackMaterial(
+          new THREE.MeshBasicMaterial({
+            map: contactTex,
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+          }),
+        ),
+      );
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.set(0, 0.022, 0.02);
+      shadowDisc.name = 'AvatarContactShadow';
+      this.root.add(shadowDisc);
+    }
 
     this.bodyPivot.add(this.leftArm, this.rightArm);
     this.root.add(this.bodyPivot);

@@ -75,6 +75,7 @@ export class VillagePlazaScene implements WorldScene {
     this.buildKindnessSquareLandmark(palette, textures);
     this.buildMemoryLaneLandmark(palette, textures);
     this.buildInstancedSpruceForestAndLamps(palette, textures);
+    this.buildRoofIciclesAndSnowBoulders(palette);
     this.buildPerimeterFence(palette);
     this.buildObservatoryFireworks();
 
@@ -217,13 +218,41 @@ export class VillagePlazaScene implements WorldScene {
 
     const cobble = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({
-        color: 0xe6dfd3,
+        color: 0xe8e1d5,
         map: tex.cobbleMap,
         bumpMap: tex.cobbleBump,
+        bumpScale: 0.16,
+        roughnessMap: tex.cobbleRoughness,
+        roughness: 0.92,
+        metalness: 0.07,
+        envMapIntensity: 0.96,
+      }),
+    );
+
+    const roofSlate = this.tracker.trackMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0x0b4b2c,
+        map: tex.roofSlateMap,
+        bumpMap: tex.roofSlateBump,
         bumpScale: 0.14,
-        roughness: 0.84,
-        metalness: 0.06,
-        envMapIntensity: 0.75,
+        roughness: 0.72,
+        metalness: 0.1,
+        envMapIntensity: 0.88,
+      }),
+    );
+
+    const iceCrystal = this.tracker.trackMaterial(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe6f8ff,
+        emissive: 0x265963,
+        emissiveIntensity: 0.18,
+        roughness: 0.1,
+        metalness: 0.05,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        transparent: true,
+        opacity: 0.78,
+        envMapIntensity: 1.45,
       }),
     );
 
@@ -391,6 +420,8 @@ export class VillagePlazaScene implements WorldScene {
       snow,
       snowRoof,
       cobble,
+      roofSlate,
+      iceCrystal,
       evergreen,
       evergreenDeep,
       creamWall,
@@ -628,11 +659,46 @@ export class VillagePlazaScene implements WorldScene {
       group.add(snowCollar);
     }
 
+    // Draped beaded champagne-gold catenary garlands scalloping around the lower 5 spruce tiers (1 draw call)
+    const garlandBeadsPerLoop = 48;
+    const garlandLoops = 5;
+    const beadGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.062, 8, 6));
+    const garlandMesh = new THREE.InstancedMesh(
+      beadGeo,
+      palette.goldMetallic,
+      garlandBeadsPerLoop * garlandLoops,
+    );
+    const dummy = new THREE.Object3D();
+    let beadIdx = 0;
+
+    for (let tierIdx = 0; tierIdx < garlandLoops; tierIdx++) {
+      const [tierR, tierH, tierY] = tiers[tierIdx]!;
+      const swagCount = Math.max(5, 9 - tierIdx);
+      const baseY = tierY - tierH * 0.18;
+      const baseR = tierR * 0.82;
+      for (let b = 0; b < garlandBeadsPerLoop; b++) {
+        const ang = (b / garlandBeadsPerLoop) * Math.PI * 2;
+        const swag = Math.abs(Math.sin(ang * swagCount * 0.5));
+        const sagY = -swag * 0.34;
+        const radialPush = 0.08 + swag * 0.1;
+        dummy.position.set(
+          Math.cos(ang) * (baseR + radialPush),
+          baseY + sagY,
+          Math.sin(ang) * (baseR + radialPush),
+        );
+        dummy.scale.setScalar(0.85 + (b % 2) * 0.25);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        garlandMesh.setMatrixAt(beadIdx++, dummy.matrix);
+      }
+    }
+    garlandMesh.instanceMatrix.needsUpdate = true;
+    group.add(garlandMesh);
+
     // 144 glowing warm-gold spiral fairy light micro-bulbs wrapping the entire tree
     const fairyCount = 144;
     const bulbGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.075, 8, 6));
     const fairyMesh = new THREE.InstancedMesh(bulbGeo, palette.fairyLights, fairyCount);
-    const dummy = new THREE.Object3D();
 
     for (let i = 0; i < fairyCount; i++) {
       const t = i / (fairyCount - 1);
@@ -679,8 +745,9 @@ export class VillagePlazaScene implements WorldScene {
     glassOrbs.instanceMatrix.needsUpdate = true;
     group.add(vermilionOrbs, goldOrbs, glassOrbs);
 
-    // Festive wrapped gift boxes clustered around the stone planter base (shared unit cube geometry)
+    // Festive wrapped gift boxes with satin bow loops clustered around the stone planter base
     const unitBoxGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1, 1, 1));
+    const bowLoopGeo = this.tracker.trackGeometry(new THREE.TorusGeometry(0.11, 0.032, 8, 14));
     const giftSpecs: Array<[number, number, number, number, number, number]> = [
       [1.8, 1.15, 2.2, 0.72, 0.56, 0.72],
       [-2.0, 1.1, 1.9, 0.68, 0.52, 0.62],
@@ -708,25 +775,49 @@ export class VillagePlazaScene implements WorldScene {
       const rib2 = new THREE.Mesh(unitBoxGeo, ribMat);
       rib2.scale.set(0.1, gh + 0.03, gd + 0.04);
 
-      boxGroup.add(box, rib1, rib2);
+      const bowL = new THREE.Mesh(bowLoopGeo, ribMat);
+      bowL.position.set(-0.08, gh * 0.5 + 0.06, 0);
+      bowL.rotation.set(0.25, 0.25, 0.45);
+      const bowR = new THREE.Mesh(bowLoopGeo, ribMat);
+      bowR.position.set(0.08, gh * 0.5 + 0.06, 0);
+      bowR.rotation.set(0.25, -0.25, -0.45);
+
+      boxGroup.add(box, rib1, rib2, bowL, bowR);
       group.add(boxGroup);
     }
 
-    // Signature glossy vermilion & gold 3D Asterisk/North-Star topper with warm halo
+    // Sculpted 8-point faceted champagne-gold & warm-amber Bethlehem North Star topper
     const topper = new THREE.Group();
     topper.position.y = 11.7;
-    const barGeo = this.tracker.trackGeometry(new THREE.CapsuleGeometry(0.16, 1.48, 8, 16));
-    for (let i = 0; i < 3; i++) {
-      const bar = new THREE.Mesh(barGeo, palette.vermilionGloss);
-      bar.rotation.z = (i * Math.PI) / 3;
-      topper.add(bar);
+
+    const mainRayGeo = this.tracker.trackGeometry(new THREE.OctahedronGeometry(0.26, 0));
+    mainRayGeo.scale(0.62, 3.3, 0.42);
+    const diagRayGeo = this.tracker.trackGeometry(new THREE.OctahedronGeometry(0.22, 0));
+    diagRayGeo.scale(0.54, 2.25, 0.36);
+
+    for (let i = 0; i < 2; i++) {
+      const mainRay = new THREE.Mesh(mainRayGeo, palette.goldMetallic);
+      mainRay.rotation.z = (i * Math.PI) / 2;
+      topper.add(mainRay);
+
+      const crossRay = new THREE.Mesh(mainRayGeo, palette.goldMetallic);
+      crossRay.rotation.y = Math.PI / 2;
+      crossRay.rotation.x = (i * Math.PI) / 2;
+      topper.add(crossRay);
     }
+    for (let i = 0; i < 2; i++) {
+      const diagRay = new THREE.Mesh(diagRayGeo, palette.fairyLights);
+      diagRay.rotation.z = Math.PI / 4 + (i * Math.PI) / 2;
+      topper.add(diagRay);
+    }
+
     const core = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.SphereGeometry(0.32, 16, 16)),
+      this.tracker.trackGeometry(new THREE.OctahedronGeometry(0.32, 1)),
       palette.lampGlassGlow,
     );
     topper.add(core);
-    this.addGlowHalo(topper, tex, 0, 0, 0, 4.4, 0xffd27a, 0.72);
+    this.addGlowHalo(topper, tex, 0, 0, 0, 4.8, 0xffd584, 0.78);
+    this.addGlowHalo(topper, tex, 0, 0, 0, 2.3, 0xfff7dd, 0.65);
 
     this.treeTopper = topper;
     group.add(topper);
@@ -1012,10 +1103,10 @@ export class VillagePlazaScene implements WorldScene {
       group.add(beam);
     }
 
-    // Steep snow-draped evergreen pitched roof + snow cap eaves
+    // Steep snow-draped shingled alpine pitched roof + snow cap eaves
     const roof = new THREE.Mesh(
       this.tracker.trackGeometry(new THREE.ConeGeometry(6.7, 3.6, 4)),
-      palette.evergreenDeep,
+      palette.roofSlate,
     );
     roof.position.y = 6.25;
     roof.rotation.y = Math.PI / 4;
@@ -1062,6 +1153,19 @@ export class VillagePlazaScene implements WorldScene {
     );
     doorknob.position.set(0.54, 1.48, 3.34);
     group.add(doorknob);
+
+    // Festive evergreen doorway wreath with holly-vermilion ribbon bow
+    const lhWreath = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.34, 0.09, 10, 20)),
+      palette.evergreen,
+    );
+    lhWreath.position.set(0, 2.08, 3.32);
+    const lhBow = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(0.22, 0.14, 0.08)),
+      palette.vermilionGloss,
+    );
+    lhBow.position.set(0, 1.76, 3.36);
+    group.add(lhWreath, lhBow);
 
     // Mullioned candlelit cottage windows with snow-dusted sills & timber shutters
     const winGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(1.45, 1.45, 0.16));
@@ -1361,6 +1465,19 @@ export class VillagePlazaScene implements WorldScene {
     group.add(hearthWin);
     this.addGlowHalo(group, tex, 0, 2.0, 3.35, 3.8, 0xff8a3d, 0.5);
 
+    // Festive evergreen wreath above the glowing hearth window
+    const cabinWreath = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.32, 0.085, 10, 20)),
+      palette.evergreen,
+    );
+    cabinWreath.position.set(0, 3.25, 2.96);
+    const cabinBow = new THREE.Mesh(
+      this.tracker.trackGeometry(new THREE.BoxGeometry(0.2, 0.13, 0.08)),
+      palette.vermilionGloss,
+    );
+    cabinBow.position.set(0, 2.95, 3.0);
+    group.add(cabinWreath, cabinBow);
+
     // Stacked firewood pile by cabin corner
     const splitLogGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.11, 0.11, 0.78, 8));
     for (let row = 0; row < 2; row++) {
@@ -1395,7 +1512,7 @@ export class VillagePlazaScene implements WorldScene {
 
     const roof = new THREE.Mesh(
       this.tracker.trackGeometry(new THREE.BoxGeometry(7.6, 0.5, 6.2)),
-      palette.evergreenDeep,
+      palette.roofSlate,
     );
     roof.position.y = 4.1;
     roof.castShadow = true;
@@ -1561,10 +1678,10 @@ export class VillagePlazaScene implements WorldScene {
       group.add(pBase, pillar);
     }
 
-    // Snow-topped evergreen canopy roof + warm hanging lantern bulbs
+    // Snow-topped shingled canopy roof + warm hanging lantern bulbs
     const canopy = new THREE.Mesh(
       this.tracker.trackGeometry(new THREE.BoxGeometry(7.3, 0.4, 5.3)),
-      palette.evergreenDeep,
+      palette.roofSlate,
     );
     canopy.position.y = 3.95;
     canopy.castShadow = true;
@@ -1765,15 +1882,19 @@ export class VillagePlazaScene implements WorldScene {
     topTiers.instanceMatrix.needsUpdate = true;
     this.root.add(trunks, lowerTiers, midTiers, topTiers);
 
-    // 2. 24 Authentic Victorian cast-iron streetlamps flanking the walkways (strictly clear of all path centerlines!)
+    // 2. 24 Authentic Victorian cast-iron streetlamps with wrought-iron cross-arms + overhead plaza festoon lights
     const lanternCount = 24;
     const baseGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.18, 0.28, 0.55, 8));
     const postGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.065, 0.1, 2.7, 10));
+    const crossArmGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.58, 0.055, 0.055));
+    const collarGeo = this.tracker.trackGeometry(new THREE.TorusGeometry(0.21, 0.032, 8, 14));
     const headGeo = this.tracker.trackGeometry(new THREE.CylinderGeometry(0.24, 0.16, 0.42, 6));
     const capGeo = this.tracker.trackGeometry(new THREE.ConeGeometry(0.32, 0.26, 6));
 
     const bases = new THREE.InstancedMesh(baseGeo, palette.wroughtIron, lanternCount);
     const posts = new THREE.InstancedMesh(postGeo, palette.wroughtIron, lanternCount);
+    const crossArms = new THREE.InstancedMesh(crossArmGeo, palette.wroughtIron, lanternCount);
+    const collars = new THREE.InstancedMesh(collarGeo, palette.wroughtIron, lanternCount);
     const heads = new THREE.InstancedMesh(headGeo, palette.lampGlassGlow, lanternCount);
     const caps = new THREE.InstancedMesh(capGeo, palette.brass, lanternCount);
     posts.castShadow = true;
@@ -1808,6 +1929,7 @@ export class VillagePlazaScene implements WorldScene {
     };
 
     const lampHaloPositions = new Float32Array(lanternCount * 3);
+    const innerLampCoords: Array<{ x: number; z: number; angle: number }> = [];
 
     for (let i = 0; i < lanternCount; i++) {
       const isInner = i < 12;
@@ -1818,9 +1940,12 @@ export class VillagePlazaScene implements WorldScene {
       }
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
+      if (isInner) {
+        innerLampCoords.push({ x, z, angle });
+      }
 
       dummy.scale.setScalar(1);
-      dummy.rotation.set(0, 0, 0);
+      dummy.rotation.set(0, -angle, 0);
 
       dummy.position.set(x, 0.275, z);
       dummy.updateMatrix();
@@ -1830,6 +1955,16 @@ export class VillagePlazaScene implements WorldScene {
       dummy.updateMatrix();
       posts.setMatrixAt(i, dummy.matrix);
 
+      dummy.position.set(x, 2.78, z);
+      dummy.updateMatrix();
+      crossArms.setMatrixAt(i, dummy.matrix);
+
+      dummy.rotation.set(Math.PI / 2, 0, 0);
+      dummy.position.set(x, 2.96, z);
+      dummy.updateMatrix();
+      collars.setMatrixAt(i, dummy.matrix);
+
+      dummy.rotation.set(0, 0, 0);
       dummy.position.set(x, 3.16, z);
       dummy.updateMatrix();
       heads.setMatrixAt(i, dummy.matrix);
@@ -1851,9 +1986,11 @@ export class VillagePlazaScene implements WorldScene {
 
     bases.instanceMatrix.needsUpdate = true;
     posts.instanceMatrix.needsUpdate = true;
+    crossArms.instanceMatrix.needsUpdate = true;
+    collars.instanceMatrix.needsUpdate = true;
     heads.instanceMatrix.needsUpdate = true;
     caps.instanceMatrix.needsUpdate = true;
-    this.root.add(bases, posts, heads, caps);
+    this.root.add(bases, posts, crossArms, collars, heads, caps);
     if (pools) {
       pools.instanceMatrix.needsUpdate = true;
       this.root.add(pools);
@@ -1879,6 +2016,200 @@ export class VillagePlazaScene implements WorldScene {
       lampHalos.name = 'InstancedLampHalos';
       this.root.add(lampHalos);
     }
+
+    // 3. European Christmas market overhead festoon fairy-light canopy (3 batched draw calls total!)
+    this.buildOverheadFestoonCanopy(innerLampCoords, palette, tex);
+  }
+
+  private buildOverheadFestoonCanopy(
+    innerLamps: ReadonlyArray<{ x: number; z: number; angle: number }>,
+    palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+    tex: ProceduralTexturePack,
+  ): void {
+    if (innerLamps.length < 4) return;
+
+    const cableSegments: number[] = [];
+    const bulbPositions: THREE.Vector3[] = [];
+
+    const addCatenarySpan = (
+      a: THREE.Vector3,
+      b: THREE.Vector3,
+      sag: number,
+      wireSteps: number,
+      bulbCount: number,
+    ) => {
+      let prev = a.clone();
+      for (let s = 1; s <= wireSteps; s++) {
+        const t = s / wireSteps;
+        const curr = new THREE.Vector3().lerpVectors(a, b, t);
+        curr.y -= Math.sin(t * Math.PI) * sag;
+        cableSegments.push(prev.x, prev.y, prev.z, curr.x, curr.y, curr.z);
+        prev = curr;
+      }
+      for (let k = 1; k <= bulbCount; k++) {
+        const t = k / (bulbCount + 1);
+        const pt = new THREE.Vector3().lerpVectors(a, b, t);
+        pt.y -= Math.sin(t * Math.PI) * sag + 0.06;
+        bulbPositions.push(pt);
+      }
+    };
+
+    // Perimeter ring festoon spans connecting adjacent inner plaza streetlamps
+    for (let i = 0; i < innerLamps.length; i++) {
+      const a = innerLamps[i]!;
+      const b = innerLamps[(i + 1) % innerLamps.length]!;
+      addCatenarySpan(
+        new THREE.Vector3(a.x, 3.22, a.z),
+        new THREE.Vector3(b.x, 3.22, b.z),
+        0.58,
+        8,
+        5,
+      );
+    }
+
+    // 6 graceful radial canopy spans sweeping up from alternating streetlamps to the upper Christmas tree
+    for (let i = 0; i < innerLamps.length; i += 2) {
+      const lamp = innerLamps[i]!;
+      const crownAng = Math.atan2(lamp.z, lamp.x);
+      addCatenarySpan(
+        new THREE.Vector3(lamp.x, 3.32, lamp.z),
+        new THREE.Vector3(Math.cos(crownAng) * 1.15, 8.95, Math.sin(crownAng) * 1.15),
+        1.15,
+        10,
+        7,
+      );
+    }
+
+    // Single draw call for all dark iron festoon cables
+    const cableGeo = this.tracker.trackGeometry(new THREE.BufferGeometry());
+    cableGeo.setAttribute('position', new THREE.Float32BufferAttribute(cableSegments, 3));
+    const cableMat = this.tracker.trackMaterial(
+      new THREE.LineBasicMaterial({ color: 0x13221a, transparent: true, opacity: 0.78 }),
+    );
+    const cables = new THREE.LineSegments(cableGeo, cableMat);
+    cables.name = 'FestoonCables';
+    this.root.add(cables);
+
+    // Single InstancedMesh draw call for all warm glowing Edison festoon bulbs
+    const bulbGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.068, 8, 6));
+    const bulbMesh = new THREE.InstancedMesh(bulbGeo, palette.fairyLights, bulbPositions.length);
+    const dummy = new THREE.Object3D();
+    const glowArray = new Float32Array(bulbPositions.length * 3);
+
+    for (let i = 0; i < bulbPositions.length; i++) {
+      const p = bulbPositions[i]!;
+      dummy.position.copy(p);
+      dummy.scale.setScalar(0.9 + (i % 3) * 0.14);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      bulbMesh.setMatrixAt(i, dummy.matrix);
+
+      glowArray[i * 3] = p.x;
+      glowArray[i * 3 + 1] = p.y;
+      glowArray[i * 3 + 2] = p.z;
+    }
+    bulbMesh.instanceMatrix.needsUpdate = true;
+    bulbMesh.name = 'FestoonEdisonBulbs';
+    this.root.add(bulbMesh);
+
+    // Single Points draw call for soft golden bokeh glow around each festoon bulb
+    if (tex.glowSpriteMap) {
+      const glowGeo = this.tracker.trackGeometry(new THREE.BufferGeometry());
+      glowGeo.setAttribute('position', new THREE.BufferAttribute(glowArray, 3));
+      const glowMat = this.tracker.trackMaterial(
+        new THREE.PointsMaterial({
+          map: tex.glowSpriteMap,
+          color: 0xffcf75,
+          size: 0.82,
+          sizeAttenuation: true,
+          transparent: true,
+          opacity: 0.48,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      const festoonGlow = new THREE.Points(glowGeo, glowMat);
+      festoonGlow.name = 'FestoonBulbGlows';
+      this.root.add(festoonGlow);
+    }
+  }
+
+  /**
+   * Batched translucent crystal roof icicles & alpine snow-dusted boulders along perimeter hills
+   * (2 single instanced draw calls for ~90 natural winter micro-details).
+   */
+  private buildRoofIciclesAndSnowBoulders(
+    palette: ReturnType<VillagePlazaScene['createSharedMaterials']>,
+  ): void {
+    const icicleTransforms: Array<{ x: number; y: number; z: number; sx: number; sy: number }> = [];
+
+    // Letter House porch canopy eaves & front cornice
+    const lh = getLandmarkById('letter-house').position;
+    for (let i = 0; i < 11; i++) {
+      const t = -1.85 + (i / 10) * 3.7;
+      const len = 0.24 + ((i * 7) % 5) * 0.065;
+      icicleTransforms.push({ x: lh.x + t, y: 2.98 - len * 0.5, z: lh.z + 5.1, sx: 1, sy: len });
+    }
+    for (let i = 0; i < 14; i++) {
+      const t = -3.8 + (i / 13) * 7.6;
+      const len = 0.28 + ((i * 11) % 5) * 0.075;
+      icicleTransforms.push({ x: lh.x + t, y: 4.52 - len * 0.5, z: lh.z + 3.22, sx: 1, sy: len });
+    }
+
+    // Memory Lane lintel cornice icicles
+    const ml = getLandmarkById('memory-lane').position;
+    for (let i = 0; i < 16; i++) {
+      const t = -4.3 + (i / 15) * 8.6;
+      const len = 0.22 + ((i * 5) % 4) * 0.07;
+      icicleTransforms.push({ x: ml.x + t, y: 3.85 - len * 0.5, z: ml.z - 0.58, sx: 1, sy: len });
+    }
+
+    const icicleGeo = this.tracker.trackGeometry(new THREE.ConeGeometry(0.042, 1.0, 5));
+    icicleGeo.rotateX(Math.PI);
+    const icicleMesh = new THREE.InstancedMesh(
+      icicleGeo,
+      palette.iceCrystal,
+      icicleTransforms.length,
+    );
+    const dummy = new THREE.Object3D();
+
+    for (let i = 0; i < icicleTransforms.length; i++) {
+      const ic = icicleTransforms[i]!;
+      dummy.position.set(ic.x, ic.y, ic.z);
+      dummy.rotation.set(0, i * 0.5, 0);
+      dummy.scale.set(ic.sx, ic.sy, ic.sx);
+      dummy.updateMatrix();
+      icicleMesh.setMatrixAt(i, dummy.matrix);
+    }
+    icicleMesh.instanceMatrix.needsUpdate = true;
+    this.root.add(icicleMesh);
+
+    // Snow-frosted granite boulders nestled around the outer alpine tree-line slopes
+    const boulderCount = 26;
+    const boulderGeo = this.tracker.trackGeometry(new THREE.DodecahedronGeometry(0.95, 1));
+    const boulders = new THREE.InstancedMesh(boulderGeo, palette.stone, boulderCount);
+    let bIdx = 0;
+    for (let i = 0; i < boulderCount; i++) {
+      const ang = (i / boulderCount) * Math.PI * 2 + 0.17;
+      const rad = 35.5 + (i % 4) * 2.6;
+      const x = Math.cos(ang) * rad;
+      const z = Math.sin(ang) * rad;
+      const dist = Math.hypot(x, z);
+      const t = Math.max(0, Math.min(1, (dist - 34) / 38));
+      const ridge =
+        (Math.sin(x * 0.085) * Math.cos(z * 0.085) * 0.5 + 0.5) * 5.8 +
+        (Math.sin(x * 0.16 - z * 0.12) * 0.5 + 0.5) * 2.4;
+      const y = t * t * (2.6 + ridge) + 0.15;
+
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(i * 0.4, i * 1.1, i * 0.3);
+      dummy.scale.set(1.0 + (i % 3) * 0.35, 0.55 + (i % 2) * 0.22, 0.9 + ((i + 1) % 3) * 0.3);
+      dummy.updateMatrix();
+      boulders.setMatrixAt(bIdx++, dummy.matrix);
+    }
+    boulders.instanceMatrix.needsUpdate = true;
+    boulders.receiveShadow = true;
+    this.root.add(boulders);
   }
 
   private buildPerimeterFence(
@@ -1889,14 +2220,21 @@ export class VillagePlazaScene implements WorldScene {
     const postGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(0.28, 1.35, 0.28));
     const fencePosts = new THREE.InstancedMesh(postGeo, palette.warmTimber, totalPosts);
 
-    const dummy = new THREE.Object3D();
     const limit = VILLAGE_BOUNDS_HALF_EXTENT - 2;
+    const spanLen = (limit * 2) / (postsPerSide - 1);
+    const railGeo = this.tracker.trackGeometry(new THREE.BoxGeometry(spanLen + 0.08, 0.11, 0.09));
+    const totalRails = (postsPerSide - 1) * 4 * 2;
+    const fenceRails = new THREE.InstancedMesh(railGeo, palette.warmTimber, totalRails);
+
+    const dummy = new THREE.Object3D();
     let idx = 0;
+    let railIdx = 0;
 
     for (let s = 0; s < 4; s++) {
+      const isZEdge = s === 0 || s === 1;
       for (let i = 0; i < postsPerSide; i++) {
         const t = -limit + (i / (postsPerSide - 1)) * (limit * 2);
-        const x = s === 0 || s === 1 ? t : s === 2 ? -limit : limit;
+        const x = isZEdge ? t : s === 2 ? -limit : limit;
         const z = s === 0 ? -limit : s === 1 ? limit : t;
 
         dummy.position.set(x, 0.68, z);
@@ -1904,11 +2242,25 @@ export class VillagePlazaScene implements WorldScene {
         dummy.scale.setScalar(1);
         dummy.updateMatrix();
         fencePosts.setMatrixAt(idx++, dummy.matrix);
+
+        if (i < postsPerSide - 1) {
+          const midT = t + spanLen * 0.5;
+          const rx = isZEdge ? midT : s === 2 ? -limit : limit;
+          const rz = s === 0 ? -limit : s === 1 ? limit : midT;
+          for (const ry of [0.52, 1.04]) {
+            dummy.position.set(rx, ry, rz);
+            dummy.rotation.set(0, isZEdge ? 0 : Math.PI / 2, 0);
+            dummy.scale.setScalar(1);
+            dummy.updateMatrix();
+            fenceRails.setMatrixAt(railIdx++, dummy.matrix);
+          }
+        }
       }
     }
 
     fencePosts.instanceMatrix.needsUpdate = true;
-    this.root.add(fencePosts);
+    fenceRails.instanceMatrix.needsUpdate = true;
+    this.root.add(fencePosts, fenceRails);
   }
 
   private buildObservatoryFireworks(): void {

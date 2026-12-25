@@ -144,7 +144,7 @@ export class WorldManager {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = cfg.shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -239,7 +239,7 @@ export class WorldManager {
 
       this.registerVillageInteractables();
       this.playerController.teleport(DEFAULT_SPAWN, Math.PI);
-      this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.08);
+      this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.03);
 
       this.startLoop();
       this.callbacks.onReady?.();
@@ -382,6 +382,7 @@ export class WorldManager {
 
     try {
       await this.sceneManager.loadScene('letter-house');
+      this.environmentManager.setInteriorMode(true);
       this.physicsManager.setStaticProxies(LETTER_HOUSE_COLLIDER_PROXIES);
       this.registerLetterHouseInteractables();
       this.playerController.teleport(LETTER_HOUSE_SPAWN, Math.PI);
@@ -406,6 +407,7 @@ export class WorldManager {
 
     try {
       await this.sceneManager.loadScene('christmas-village');
+      this.environmentManager.setInteriorMode(false);
       this.physicsManager.setStaticProxies(VILLAGE_COLLIDER_PROXIES);
       this.registerVillageInteractables();
 
