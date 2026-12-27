@@ -27,6 +27,7 @@ import VillageWorldViewport from '@/components/VillageWorldViewport.vue';
 import Fallback2DVillageView from '@/features/fallback2d/Fallback2DVillageView.vue';
 
 const worldStore = useWorldStore();
+const worldViewportRef = ref<InstanceType<typeof VillageWorldViewport> | null>(null);
 const abortController = ref<AbortController | null>(null);
 const openFaqIndex = ref<number | null>(0);
 
@@ -126,6 +127,15 @@ function focusDestinationInWorld(id: DestinationId): void {
   el?.scrollIntoView({ behavior: worldStore.reducedMotion ? 'auto' : 'smooth', block: 'center' });
 }
 
+function launchGameMode(): void {
+  if (worldStore.isFallback2DMode || !worldViewportRef.value) {
+    const el = document.getElementById('village-world');
+    el?.scrollIntoView({ behavior: worldStore.reducedMotion ? 'auto' : 'smooth', block: 'center' });
+    return;
+  }
+  void worldViewportRef.value.enterGameMode();
+}
+
 onMounted(() => {
   worldStore.initializePreferences();
   void reloadConfig();
@@ -155,9 +165,13 @@ onMounted(() => {
 
           <span class="hv-nav-tag">2026 EDITION</span>
 
-          <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary hv-nav-cta">
+          <button
+            type="button"
+            class="hv-pill-btn hv-pill-btn--primary hv-nav-cta"
+            @click="launchGameMode"
+          >
             <span>Enter<span class="hv-nav-cta-extra"> Village</span></span>
-          </a>
+          </button>
         </div>
       </nav>
     </header>
@@ -181,9 +195,13 @@ onMounted(() => {
             </p>
 
             <div class="hv-hero-actions">
-              <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary hv-pill-btn--lg">
+              <button
+                type="button"
+                class="hv-pill-btn hv-pill-btn--primary hv-pill-btn--lg"
+                @click="launchGameMode"
+              >
                 <span>Explore Village</span>
-              </a>
+              </button>
             </div>
           </div>
 
@@ -249,6 +267,7 @@ onMounted(() => {
             />
             <VillageWorldViewport
               v-else
+              ref="worldViewportRef"
               :focused-landmark="worldStore.focusedLandmark"
               @select-landmark="worldStore.setFocusedLandmark"
               @open-2d-map="worldStore.setPrefer2DFallback(true)"
@@ -552,9 +571,13 @@ onMounted(() => {
             <h2 id="bottom-cta-heading" class="hv-cta-title">
               Ready to step into the winter village?
             </h2>
-            <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary hv-pill-btn--lg">
+            <button
+              type="button"
+              class="hv-pill-btn hv-pill-btn--primary hv-pill-btn--lg"
+              @click="launchGameMode"
+            >
               <span>Enter 3D Village</span>
-            </a>
+            </button>
           </div>
         </div>
       </section>

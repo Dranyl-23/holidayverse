@@ -44,7 +44,6 @@ import MemoryLaneOverlay from '@/features/memories/MemoryLaneOverlay.vue';
 
 const props = defineProps<{
   focusedLandmark: DestinationId;
-  heroMode?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -206,6 +205,11 @@ async function mountWorld(): Promise<void> {
         onReady: () => {
           isLoading.value = false;
           void initMidnightWatcher();
+          if (isExpanded.value) {
+            worldManager?.setExpandedFullscreen(true);
+            worldManager?.setCanvasRotated90(isCssLandscapeRotated.value);
+            scheduleCanvasResize();
+          }
           if (props.focusedLandmark !== 'christmas-village') {
             worldManager?.travelToLandmark(props.focusedLandmark);
           }
@@ -341,18 +345,23 @@ function closeSettingsModal(): void {
   worldManager?.setPaused(false);
 }
 
-async function toggleExpand(): Promise<void> {
-  if (isExpanded.value) {
-    await exitExpandedMode();
-    return;
+async function enterExpandedMode(): Promise<void> {
+  if (isExpanded.value) return;
+
+  if (isSettingsOpen.value) {
+    closeSettingsModal();
   }
 
   syncViewportMetrics();
   isExpanded.value = true;
   setPageScrollLocked(true);
+  triggerDeferredWorldMount();
+  worldManager?.setExpandedFullscreen(true);
 
-  // On mobile devices, attempt native fullscreen + landscape orientation lock (Android Chrome/Edge/Firefox).
-  // On iOS Safari or devices where lock() is unsupported, isCssLandscapeRotated automatically renders a true horizontal layout.
+  // On PC web, full-tab (100vw x 100dvh) keeps Esc available inside the game (closing letters,
+  // standing up from benches, opening settings) without Chrome's fullscreen toast hijacking Esc.
+  // On mobile devices, attempt native fullscreen + landscape orientation lock (Android Chrome/Edge/Firefox);
+  // on iOS Safari or devices where lock() is unsupported, isCssLandscapeRotated renders a true horizontal stage.
   if (isMobileViewport.value && worldFrameRef.value) {
     showTouchControls.value = true;
     try {
@@ -378,6 +387,14 @@ async function toggleExpand(): Promise<void> {
 
   syncViewportMetrics();
   scheduleCanvasResize();
+}
+
+async function toggleExpand(): Promise<void> {
+  if (isExpanded.value) {
+    await exitExpandedMode();
+    return;
+  }
+  await enterExpandedMode();
 }
 
 async function exitExpandedMode(): Promise<void> {
@@ -446,7 +463,15 @@ function onSelectLandmark(id: DestinationId): void {
 
 function onSwitchTo2D(): void {
   closeSettingsModal();
+  if (isExpanded.value) {
+    void exitExpandedMode();
+  }
   emit('open-2d-map');
+}
+
+function onExitFromSettings(): void {
+  closeSettingsModal();
+  void exitExpandedMode();
 }
 
 function onJoystickMove(x: number, y: number, sprint = false): void {
@@ -723,6 +748,11 @@ onBeforeUnmount(() => {
     void manager.dispose();
   }
 });
+
+defineExpose({
+  enterGameMode: enterExpandedMode,
+  exitGameMode: exitExpandedMode,
+});
 </script>
 
 <template>
@@ -734,7 +764,6 @@ onBeforeUnmount(() => {
     ref="worldFrameRef"
     class="hv-world-frame"
     :class="{
-      'hv-world-frame--hero': heroMode,
       'hv-world-frame--expanded': isExpanded,
       'hv-world-frame--mobile-landscape': isCssLandscapeRotated,
       'hv-world-frame--compact-landscape': isCompactLandscape,
@@ -815,13 +844,15 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            class="hv-hud-btn hv-hud-btn--icon"
-            :aria-label="isExpanded ? 'Exit full screen' : 'Expand 3D village'"
-            :title="isExpanded ? 'Exit full screen' : 'Expand 3D village'"
+            class="hv-hud-btn"
+            :class="isExpanded ? 'hv-hud-btn--exit' : 'hv-hud-btn--icon'"
+            :aria-label="isExpanded ? 'Exit full-screen village' : 'Enter full-screen 3D village'"
+            :title="isExpanded ? 'Return to HolidayVerse page' : 'Enter full-screen 3D game'"
             @click="toggleExpand"
           >
-            <Minimize2 v-if="isExpanded" :size="16" aria-hidden="true" />
+            <Minimize2 v-if="isExpanded" :size="15" aria-hidden="true" />
             <Maximize2 v-else :size="16" aria-hidden="true" />
+            <span v-if="isExpanded">Exit</span>
           </button>
         </div>
       </div>
@@ -1120,6 +1151,15 @@ onBeforeUnmount(() => {
             Resume Exploring
           </button>
           <button
+            v-if="isExpanded"
+            type="button"
+            class="hv-overlay-btn hv-overlay-btn--outline"
+            @click="onExitFromSettings"
+          >
+            <Minimize2 :size="15" aria-hidden="true" />
+            <span>Exit Full Screen</span>
+          </button>
+          <button
             type="button"
             class="hv-overlay-btn hv-overlay-btn--outline"
             @click="onSwitchTo2D"
@@ -1220,25 +1260,6 @@ onBeforeUnmount(() => {
   background: var(--hv-bg-emerald-deep);
   box-shadow: 0 28px 64px rgba(0, 0, 0, 0.34);
   border: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.hv-world-frame--hero {
-  height: calc(100dvh - var(--hv-nav-h, 58px));
-  min-height: 520px;
-  max-height: 1020px;
-  border-radius: 0;
-  border: none;
-  box-shadow: none;
-}
-
-.hv-world-frame--hero .hv-hud-top-stack {
-  top: 1.15rem;
-  left: clamp(1rem, 2.6vw, 2.25rem);
-  right: clamp(1rem, 2.6vw, 2.25rem);
-}
-
-.hv-world-frame--hero .hv-hud-bottom-wrap {
-  bottom: 1.35rem;
 }
 
 .hv-canvas-host {
@@ -1973,21 +1994,10 @@ onBeforeUnmount(() => {
     height: clamp(500px, 72dvh, 660px);
   }
 
-  .hv-world-frame--hero {
-    height: calc(100dvh - 54px);
-    min-height: 480px;
-    max-height: 780px;
-  }
-
-  .hv-hud-top-stack,
-  .hv-world-frame--hero .hv-hud-top-stack {
+  .hv-hud-top-stack {
     top: 0.75rem;
     left: 0.75rem;
     right: 0.75rem;
-  }
-
-  .hv-world-frame--hero .hv-hud-bottom-wrap {
-    bottom: 0.9rem;
   }
 
   .hv-hud-title-copy span {
@@ -2045,6 +2055,18 @@ onBeforeUnmount(() => {
 }
 
 /* Fullscreen & Mobile Auto-Landscape overrides (placed last with higher specificity so mobile portrait rules never clip height) */
+.hv-hud-btn--exit {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(3, 40, 23, 0.86);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.hv-hud-btn--exit:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.56);
+}
+
 .hv-world-frame.hv-world-frame--expanded {
   position: fixed;
   top: 0;
