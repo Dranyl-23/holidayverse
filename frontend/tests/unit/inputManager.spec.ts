@@ -144,4 +144,39 @@ describe('InputManager', () => {
 
     input.dispose();
   });
+
+  it('ignores mouse drags while locked during scene loading and clamps sudden pointer jump spikes', () => {
+    const canvas = document.createElement('canvas');
+    const input = new InputManager();
+    input.attach(canvas);
+
+    // Locked during async boot: dragging across canvas must NOT queue look rotation
+    input.setLocked(true);
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerType: 'mouse', button: 0, clientX: 100, clientY: 100 }),
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { pointerType: 'mouse', clientX: 450, clientY: 100 }),
+    );
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', button: 0 }));
+
+    input.setLocked(false);
+    const afterBoot = input.sampleFrame();
+    expect(afterBoot.lookX).toBe(0);
+    expect(afterBoot.lookY).toBe(0);
+
+    // Single massive OS/trackpad jump spike (600px) is clamped cleanly (< 0.5 rad, never snaps 90 deg)
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerType: 'mouse', button: 0, clientX: 100, clientY: 100 }),
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { pointerType: 'mouse', clientX: 700, clientY: 100 }),
+    );
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', button: 0 }));
+
+    const clampedSample = input.sampleFrame();
+    expect(Math.abs(clampedSample.lookX)).toBeLessThanOrEqual(90 * 0.0054 + 0.0001);
+
+    input.dispose();
+  });
 });

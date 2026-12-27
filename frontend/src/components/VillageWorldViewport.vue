@@ -87,6 +87,7 @@ const showTouchControls = ref(false);
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280);
 const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 720);
 const isMobileViewport = ref(false);
+const isPortraitPhone = ref(false);
 let enteredNativeFullscreen = false;
 const telemetry = ref<WorldTelemetry | null>(null);
 const activePrompt = ref<ActiveInteractionPrompt | null>(null);
@@ -111,14 +112,14 @@ const activeLandmark = computed(() =>
 );
 
 /**
- * Automatically switches mobile portrait fullscreen into a true horizontal landscape stage
- * whenever native screen.orientation.lock('landscape') is unavailable (e.g. iOS Safari)
- * or the handheld remains vertically oriented.
+ * Automatically switches portrait handheld phones into a horizontal landscape stage
+ * whenever native screen.orientation.lock('landscape') is unavailable (e.g. iOS Safari).
+ * Strictly NEVER rotates laptops, desktops, 2-in-1 touchscreens, or tablets sideways.
  */
 const isCssLandscapeRotated = computed(
   () =>
     isExpanded.value &&
-    isMobileViewport.value &&
+    isPortraitPhone.value &&
     viewportHeight.value > viewportWidth.value,
 );
 
@@ -130,25 +131,31 @@ const isCompactLandscape = computed(
 
 const expandedFrameStyle = computed<Record<string, string> | undefined>(() => {
   if (!isExpanded.value) return undefined;
+  // On laptops, desktops, and landscape screens, let pure CSS (position: fixed; inset: 0; width: 100%; height: 100%)
+  // fill the viewport seamlessly across any Windows DPI scaling, browser zoom, or window resize.
   if (isCssLandscapeRotated.value) {
     return {
       width: `${viewportHeight.value}px`,
       height: `${viewportWidth.value}px`,
     };
   }
-  return {
-    width: `${viewportWidth.value}px`,
-    height: `${viewportHeight.value}px`,
-  };
+  return undefined;
 });
 
 function detectMobileDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  const hasFinePointer = Boolean(window.matchMedia?.('(pointer: fine)').matches);
+  const hasAnyFinePointer = Boolean(window.matchMedia?.('(any-pointer: fine)').matches);
   const hasCoarsePointer = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   const touchUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  // Only classify as a touch/mobile device when UA is mobile or primary pointer is coarse without a mouse
-  return touchUa || (hasCoarsePointer && !hasFinePointer);
+  // Laptops (including 2-in-1 touchscreens) always report any-pointer: fine (trackpad/mouse) and non-mobile UA
+  return touchUa || (hasCoarsePointer && !hasAnyFinePointer);
+}
+
+function detectHandheldPhone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const phoneUa = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent);
+  const minScreen = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
+  return phoneUa && minScreen <= 560;
 }
 
 function syncViewportMetrics(): void {
@@ -157,6 +164,7 @@ function syncViewportMetrics(): void {
   viewportWidth.value = Math.round(vv ? vv.width : window.innerWidth);
   viewportHeight.value = Math.round(vv ? vv.height : window.innerHeight);
   isMobileViewport.value = detectMobileDevice();
+  isPortraitPhone.value = detectHandheldPhone();
 }
 
 function setPageScrollLocked(locked: boolean): void {
@@ -357,6 +365,7 @@ async function enterExpandedMode(): Promise<void> {
   setPageScrollLocked(true);
   triggerDeferredWorldMount();
   worldManager?.setExpandedFullscreen(true);
+  worldManager?.recenterCamera();
 
   // On PC web, full-tab (100vw x 100dvh) keeps Esc available inside the game (closing letters,
   // standing up from benches, opening settings) without Chrome's fullscreen toast hijacking Esc.
@@ -456,9 +465,13 @@ function toggleReducedMotion(): void {
 }
 
 function onSelectLandmark(id: DestinationId): void {
+  const alreadyFocused = id === props.focusedLandmark;
   emit('select-landmark', id);
   closeSettingsModal();
-  worldManager?.travelToLandmark(id);
+  // When clicking the already-selected landmark, recenter directly to it; otherwise the focusedLandmark watcher travels once cleanly
+  if (alreadyFocused) {
+    void worldManager?.travelToLandmark(id);
+  }
 }
 
 function onSwitchTo2D(): void {
@@ -1989,6 +2002,19 @@ defineExpose({
   color: var(--hv-ink-muted);
 }
 
+@media (max-width: 960px) {
+  .hv-hud-bottom {
+    gap: 0.28rem;
+    padding: 0.28rem;
+  }
+
+  .hv-landmark-chip {
+    min-height: 34px;
+    padding: 0.3rem 0.68rem;
+    font-size: 0.74rem;
+  }
+}
+
 @media (max-width: 720px) {
   .hv-world-frame {
     height: clamp(500px, 72dvh, 660px);
@@ -2069,13 +2095,10 @@ defineExpose({
 
 .hv-world-frame.hv-world-frame--expanded {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: auto;
-  bottom: auto;
+  inset: 0;
   z-index: 1200;
-  width: 100vw;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   max-width: none;
   max-height: none;
   border-radius: 0;
@@ -2087,6 +2110,8 @@ defineExpose({
 .hv-world-frame.hv-world-frame--mobile-landscape {
   top: 50%;
   left: 50%;
+  right: auto;
+  bottom: auto;
   width: 100dvh;
   height: 100dvw;
   transform: translate(-50%, -50%) rotate(90deg);

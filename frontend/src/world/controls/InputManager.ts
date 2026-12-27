@@ -91,6 +91,7 @@ export class InputManager {
 
     const onPointerDown = (ev: PointerEvent) => {
       if (this.controlsLocked) return;
+      if (ev.target !== canvas) return;
       if (ev.pointerType !== 'mouse' && ev.pointerType !== 'pen') return;
       // Support both left-click drag and right-click drag for intuitive PC 3D camera orbiting
       if (ev.button !== 0 && ev.button !== 2) return;
@@ -108,13 +109,6 @@ export class InputManager {
 
     const onPointerMove = (ev: PointerEvent) => {
       if (this.controlsLocked) return;
-
-      if (document.pointerLockElement === canvas) {
-        this.pendingLookX -= ev.movementX * 0.0036;
-        this.pendingLookY -= ev.movementY * 0.0028;
-        return;
-      }
-
       if (!this.isMouseDragging) return;
       if (ev.pointerType !== 'mouse' && ev.pointerType !== 'pen') return;
       if (this.activeMousePointerId !== null && ev.pointerId !== this.activeMousePointerId) return;
@@ -127,8 +121,9 @@ export class InputManager {
         return;
       }
 
-      const rawDx = ev.clientX - this.lastMouseX;
-      const rawDy = ev.clientY - this.lastMouseY;
+      // Clamp per-event mouse delta to prevent OS DPI/focus/trackpad spikes from snapping the camera sideways
+      const rawDx = Math.max(-90, Math.min(90, ev.clientX - this.lastMouseX));
+      const rawDy = Math.max(-90, Math.min(90, ev.clientY - this.lastMouseY));
       this.lastMouseX = ev.clientX;
       this.lastMouseY = ev.clientY;
       // When the viewport is CSS-rotated 90deg clockwise on mobile portrait, remap screen deltas into landscape axes
@@ -143,20 +138,6 @@ export class InputManager {
       this.isMouseDragging = false;
       this.activeMousePointerId = null;
       canvas.style.cursor = 'grab';
-    };
-
-    const onDoubleClick = () => {
-      if (this.controlsLocked) return;
-      if (document.pointerLockElement === canvas) {
-        document.exitPointerLock?.();
-      } else if (typeof canvas.requestPointerLock === 'function') {
-        try {
-          const maybePromise = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-          maybePromise?.catch?.(() => undefined);
-        } catch {
-          // Pointer lock optional — click-and-drag always works seamlessly
-        }
-      }
     };
 
     const onFocusLoss = () => {
@@ -177,7 +158,6 @@ export class InputManager {
     document.addEventListener('visibilitychange', onVisibilityChange);
     canvas.addEventListener('contextmenu', onContextMenu);
     canvas.addEventListener('dragstart', onDragStart);
-    canvas.addEventListener('dblclick', onDoubleClick);
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -191,7 +171,6 @@ export class InputManager {
       () => document.removeEventListener('visibilitychange', onVisibilityChange),
       () => canvas.removeEventListener('contextmenu', onContextMenu),
       () => canvas.removeEventListener('dragstart', onDragStart),
-      () => canvas.removeEventListener('dblclick', onDoubleClick),
       () => canvas.removeEventListener('pointerdown', onPointerDown),
       () => window.removeEventListener('pointermove', onPointerMove),
       () => window.removeEventListener('pointerup', onPointerUp),

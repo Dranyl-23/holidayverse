@@ -180,9 +180,12 @@ export class WorldManager {
 
     this.inputManager = new InputManager();
     this.inputManager.attach(this.renderer.domElement);
+    // Keep controls locked while Rapier + 3D assets load so stray clicks/drags never spin the spawn camera
+    this.inputManager.setLocked(true);
 
     this.physicsManager = new PhysicsManager();
     this.playerController = new PlayerController(this.physicsManager);
+    this.playerController.setLocked(true);
     this.threeScene.add(this.playerController.avatar.root);
 
     this.cameraManager = new CameraManager(this.camera, this.physicsManager, this.reducedMotion);
@@ -241,8 +244,13 @@ export class WorldManager {
       if (this.isDisposed) return;
 
       this.registerVillageInteractables();
+      this.inputManager.clearHeldInputs();
       this.playerController.teleport(DEFAULT_SPAWN, Math.PI);
       this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.03);
+      this.inputManager.setLocked(this.isPaused);
+      this.playerController.setLocked(this.isPaused);
+      this.handleResize();
+      this.renderFrame();
 
       this.startLoop();
       this.callbacks.onReady?.();
@@ -371,6 +379,7 @@ export class WorldManager {
 
   setExpandedFullscreen(expanded: boolean): void {
     this.isExpandedFullscreen = expanded;
+    this.inputManager.clearHeldInputs();
     this.renderer.domElement.style.touchAction = expanded ? 'none' : 'pan-y';
     if (expanded) {
       this.isPageScrolling = false;
@@ -379,9 +388,36 @@ export class WorldManager {
     }
   }
 
+  recenterCamera(): void {
+    if (this.isDisposed) return;
+    this.inputManager.clearHeldInputs();
+    const pos = this.playerController.getPosition();
+    const activeScene = this.sceneManager.getActiveSceneId();
+    if (activeScene === 'letter-house') {
+      this.cameraManager.snapFollowTo(pos, 0, 0.24);
+    } else if (
+      this.focusedLandmark === 'christmas-village' &&
+      Math.hypot(pos.x - DEFAULT_SPAWN.x, pos.z - DEFAULT_SPAWN.z) < 2.2
+    ) {
+      // Squarely face the Central Christmas Tree from the plaza entrance
+      this.playerController.teleport(DEFAULT_SPAWN, Math.PI);
+      this.cameraManager.snapFollowTo(this.playerController.getPosition(), 0, 0.03);
+    } else {
+      const fwd = this.playerController.getForwardDirection();
+      const camYaw = Math.atan2(-fwd.x, -fwd.z);
+      this.cameraManager.snapFollowTo(pos, camYaw, 0.06);
+    }
+    if (!this.isContextLost) {
+      this.renderFrame();
+    }
+  }
+
   forceResize(): void {
     this.isViewportVisible = true;
     this.handleResize();
+    if (!this.isContextLost && !this.isDisposed) {
+      this.renderFrame();
+    }
   }
 
   dismissActiveInteraction(): void {
@@ -443,13 +479,18 @@ export class WorldManager {
       this.registerVillageInteractables();
 
       const spec = getLandmarkById(spawnNearLandmark);
-      const spawn =
-        spawnNearLandmark === 'christmas-village'
-          ? DEFAULT_SPAWN
-          : { x: spec.entrancePosition.x, y: 0, z: spec.entrancePosition.z + 1.5 };
+      const isCentralPlaza = spawnNearLandmark === 'christmas-village';
+      const spawn = isCentralPlaza
+        ? DEFAULT_SPAWN
+        : { x: spec.entrancePosition.x, y: 0, z: spec.entrancePosition.z + 1.5 };
 
-      this.playerController.teleport(spawn, 0);
-      this.cameraManager.snapFollowTo(this.playerController.getPosition(), Math.PI, 0.08);
+      this.inputManager.clearHeldInputs();
+      this.playerController.teleport(spawn, isCentralPlaza ? Math.PI : 0);
+      this.cameraManager.snapFollowTo(
+        this.playerController.getPosition(),
+        isCentralPlaza ? 0 : Math.PI,
+        isCentralPlaza ? 0.03 : 0.08,
+      );
       this.audioManager.playFestiveChime('portal');
     } finally {
       this.inputManager.setLocked(this.isPaused);
@@ -571,6 +612,7 @@ export class WorldManager {
     // Camera sits behind the player looking toward the landmark
     const camYaw = Math.atan2(-dx, -dz);
 
+    this.inputManager.clearHeldInputs();
     this.playerController.teleport(spawn, faceYaw);
     this.cameraManager.snapFollowTo(this.playerController.getPosition(), camYaw, 0.08);
     this.interactionManager.update(
@@ -774,7 +816,7 @@ export class WorldManager {
     if (typeof IntersectionObserver !== 'undefined') {
       const io = new IntersectionObserver(
         (entries) => {
-          const visible = entries.some((entry) => entry.isIntersecting);
+          const visible = this.isExpandedFullscreen || entries.some((entry) => entry.isIntersecting);
           this.isViewportVisible = visible;
           if (visible && !this.isDisposed) {
             this.lastFrameMs = performance.now();
