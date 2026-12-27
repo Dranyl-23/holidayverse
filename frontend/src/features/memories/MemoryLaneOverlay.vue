@@ -371,6 +371,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   gap: 1.35rem;
 }
 
+.hv-dest-sheet > * {
+  flex-shrink: 0;
+}
+
 .hv-dest-head {
   display: flex;
   justify-content: space-between;

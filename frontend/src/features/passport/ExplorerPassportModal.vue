@@ -214,6 +214,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   gap: 1.15rem;
 }
 
+.hv-passport-sheet > * {
+  flex-shrink: 0;
+}
+
 .hv-passport-head {
   display: flex;
   align-items: flex-start;

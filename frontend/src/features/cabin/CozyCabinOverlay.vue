@@ -808,6 +808,11 @@ onBeforeUnmount(() => {
   gap: 1.05rem;
 }
 
+.hv-dest-sheet > *,
+.hv-hangout-body > * {
+  flex-shrink: 0;
+}
+
 .hv-dest-head {
   display: flex;
   justify-content: space-between;
@@ -862,6 +867,7 @@ onBeforeUnmount(() => {
 
 .hv-hearth-stage {
   position: relative;
+  flex-shrink: 0;
   overflow: hidden;
   border-radius: var(--hv-radius-md);
   background:

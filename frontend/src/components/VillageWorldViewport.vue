@@ -2093,6 +2093,10 @@ defineExpose({
   align-items: center;
 }
 
+.hv-overlay-card > * {
+  flex-shrink: 0;
+}
+
 .hv-settings-card {
   text-align: left;
   align-items: stretch;

@@ -1211,6 +1211,10 @@ onBeforeUnmount(() => {
   gap: 1.35rem;
 }
 
+.hv-letter-sheet > * {
+  flex-shrink: 0;
+}
+
 .hv-sheet-header {
   display: flex;
   align-items: flex-start;
