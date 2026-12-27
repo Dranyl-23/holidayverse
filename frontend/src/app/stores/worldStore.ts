@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import {
+  AvatarOutfitThemeSchema,
   QualityPresetSchema,
+  type AvatarOutfitTheme,
   type DestinationId,
   type HealthStatus,
   type QualityPreset,
@@ -17,6 +19,17 @@ import {
 const QUALITY_STORAGE_KEY = 'hv2026_quality_preset';
 const AUDIO_STORAGE_KEY = 'hv2026_audio_enabled';
 const REDUCED_MOTION_STORAGE_KEY = 'hv2026_reduced_motion';
+const AVATAR_OUTFIT_STORAGE_KEY = 'hv2026_avatar_outfit_v1';
+
+function readStoredOutfit(): AvatarOutfitTheme {
+  try {
+    const raw = window.localStorage.getItem(AVATAR_OUTFIT_STORAGE_KEY);
+    const parsed = AvatarOutfitThemeSchema.safeParse(raw);
+    return parsed.success ? parsed.data : 'evergreen';
+  } catch {
+    return 'evergreen';
+  }
+}
 
 function readStoredQuality(fallback: QualityPreset): QualityPreset {
   try {
@@ -52,6 +65,7 @@ export const useWorldStore = defineStore('world', () => {
   // Audio is strictly opt-in and never autoplays on initial page load
   const audioEnabled = ref<boolean>(false);
   const reducedMotion = ref<boolean>(false);
+  const avatarOutfit = ref<AvatarOutfitTheme>('evergreen');
   const prefer2DFallback = ref<boolean>(false);
   const focusedLandmark = ref<DestinationId>('christmas-village');
 
@@ -73,6 +87,16 @@ export const useWorldStore = defineStore('world', () => {
     qualityPreset.value = readStoredQuality(report.recommendedPreset);
     audioEnabled.value = readStoredBoolean(AUDIO_STORAGE_KEY, false);
     reducedMotion.value = readStoredBoolean(REDUCED_MOTION_STORAGE_KEY, systemPrefersReduced);
+    avatarOutfit.value = readStoredOutfit();
+  }
+
+  function setAvatarOutfit(theme: AvatarOutfitTheme): void {
+    avatarOutfit.value = theme;
+    try {
+      window.localStorage.setItem(AVATAR_OUTFIT_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage failures
+    }
   }
 
   function setQualityPreset(preset: QualityPreset): void {
@@ -137,6 +161,7 @@ export const useWorldStore = defineStore('world', () => {
     qualityPreset,
     audioEnabled,
     reducedMotion,
+    avatarOutfit,
     prefer2DFallback,
     focusedLandmark,
     config,
@@ -148,6 +173,7 @@ export const useWorldStore = defineStore('world', () => {
     setQualityPreset,
     setAudioEnabled,
     setReducedMotion,
+    setAvatarOutfit,
     setPrefer2DFallback,
     setFocusedLandmark,
     loadWorldBootstrap,

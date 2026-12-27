@@ -19,14 +19,24 @@ class Letter extends Model
         'public_id',
         'category_id',
         'title',
+        'recipient_name',
         'body',
         'attribution',
         'tags',
         'status',
+        'is_private',
+        'private_token_hash',
         'author_id',
         'reviewed_by',
         'reviewed_at',
         'published_at',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'private_token_hash',
     ];
 
     /**
@@ -37,6 +47,7 @@ class Letter extends Model
         return [
             'tags' => 'array',
             'status' => LetterStatus::class,
+            'is_private' => 'boolean',
             'reviewed_at' => 'datetime',
             'published_at' => 'datetime',
         ];
@@ -72,5 +83,16 @@ class Letter extends Model
             ->whereNotNull('published_at')
             ->where('published_at', '<=', now())
             ->whereHas('category', fn (Builder $q): Builder => $q->where('is_active', true));
+    }
+
+    /**
+     * Strictly restricts random desk discovery and public category counts to non-private published letters.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopePubliclyDiscoverable(Builder $query): Builder
+    {
+        return $query->published()->where('is_private', false);
     }
 }

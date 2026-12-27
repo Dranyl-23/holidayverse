@@ -41,8 +41,10 @@ export const PublishedLetterSchema = z.object({
     name: z.string().min(1),
   }),
   title: z.string().min(1),
+  recipient_name: z.string().nullable().optional(),
   body: z.string().min(1),
   attribution: z.string().nullable(),
+  is_private: z.boolean().optional(),
   tags: z.array(z.string()),
   published_at: z.string(),
 });
@@ -52,6 +54,8 @@ export type PublishedLetter = z.infer<typeof PublishedLetterSchema>;
 export const SubmitLetterResultSchema = z.object({
   public_id: z.string().min(10),
   status: z.string(),
+  is_private: z.boolean().optional(),
+  share_token: z.string().nullable().optional(),
   letter: PublishedLetterSchema.nullable(),
   message: z.string(),
 });

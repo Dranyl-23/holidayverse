@@ -13,6 +13,7 @@ use App\Services\WorldConfigService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 final class KindnessController extends Controller
 {
@@ -33,6 +34,7 @@ final class KindnessController extends Controller
                 'message_type' => $msg->message_type,
                 'content' => $msg->content,
                 'display_alias' => $msg->display_alias,
+                'warmth_count' => (int) ($msg->warmth_count ?? 0),
                 'created_at' => $msg->created_at?->toIso8601String() ?? '',
                 'chain_replies' => $msg->approvedReplies->map(fn (KindnessMessage $reply): array => [
                     'public_id' => $reply->public_id,
@@ -122,5 +124,55 @@ final class KindnessController extends Controller
                 ? 'Thank you for sharing kindness! Your note is now live in Kindness Square.'
                 : 'Thank you for sharing kindness. Your note is awaiting review before joining the square.',
         ], [], 201);
+    }
+
+    public function warmth(
+        string $publicId,
+        Request $request,
+        SubmitterHashService $hasher,
+    ): JsonResponse {
+        $normalized = strtoupper(trim($publicId));
+        if (preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/', $normalized) !== 1) {
+            return ApiResponse::error('KINDNESS_NOT_FOUND', 'Kindness note could not be found.', 404);
+        }
+
+        $note = KindnessMessage::query()
+            ->approved()
+            ->whereNull('parent_id')
+            ->where('public_id', $normalized)
+            ->first();
+
+        if ($note === null) {
+            return ApiResponse::error('KINDNESS_NOT_FOUND', 'Kindness note could not be found.', 404);
+        }
+
+        $reactorHash = $hasher->hashForRequest($request);
+
+        /** @var array{count: int, added: bool} $outcome */
+        $outcome = DB::transaction(function () use ($note, $reactorHash): array {
+            $inserted = DB::table('warmth_reactions')->insertOrIgnore([
+                'target_type' => 'kindness',
+                'target_id' => $note->id,
+                'reactor_hash' => $reactorHash,
+                'created_at' => now(),
+            ]);
+
+            if ($inserted > 0) {
+                KindnessMessage::query()->whereKey($note->id)->increment('warmth_count');
+            }
+
+            $freshCount = (int) KindnessMessage::query()->whereKey($note->id)->value('warmth_count');
+
+            return [
+                'count' => $freshCount,
+                'added' => $inserted > 0,
+            ];
+        });
+
+        return ApiResponse::success([
+            'public_id' => $note->public_id,
+            'warmth_count' => $outcome['count'],
+            'already_warmed' => ! $outcome['added'],
+        ], [], $outcome['added'] ? 201 : 200);
     }
 }

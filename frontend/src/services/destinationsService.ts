@@ -16,6 +16,7 @@ import {
   PublicWishSchema,
   ReportReceiptSchema,
   SubmissionResultSchema,
+  WarmthReceiptSchema,
   type AuthoritativeTime,
   type CabinHeartbeatResult,
   type CabinLeaveResult,
@@ -37,6 +38,7 @@ import {
   type ReportReceipt,
   type ReportTargetType,
   type SubmissionResult,
+  type WarmthReceipt,
 } from '@/contracts';
 import { apiRequest } from './apiClient';
 
@@ -133,6 +135,15 @@ export async function fetchPrivateWish(publicId: string, token: string): Promise
   return res.data;
 }
 
+export async function sendWishWarmth(publicId: string): Promise<WarmthReceipt> {
+  const res = await apiRequest(
+    `/wishes/${encodeURIComponent(publicId.trim())}/warmth`,
+    WarmthReceiptSchema,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
 // 5E — Kindness Square & Reports
 export async function fetchKindnessWall(page = 1): Promise<{
   items: KindnessItem[];
@@ -153,6 +164,40 @@ export async function submitKindnessMessage(payload: {
     body: payload,
   });
   return res.data;
+}
+
+export async function sendKindnessWarmth(publicId: string): Promise<WarmthReceipt> {
+  const res = await apiRequest(
+    `/kindness/${encodeURIComponent(publicId.trim())}/warmth`,
+    WarmthReceiptSchema,
+    { method: 'POST' },
+  );
+  return res.data;
+}
+
+const WARMED_STORAGE_KEY = 'hv2026_warmed_items_v1';
+
+export function loadWarmedItemIds(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(WARMED_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = z.array(z.string()).safeParse(JSON.parse(raw));
+    return parsed.success ? new Set(parsed.data) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function markItemWarmedLocally(publicId: string): Set<string> {
+  const current = loadWarmedItemIds();
+  current.add(publicId);
+  const trimmed = Array.from(current).slice(-250);
+  try {
+    window.localStorage.setItem(WARMED_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota failures
+  }
+  return new Set(trimmed);
 }
 
 export async function submitContentReport(payload: {

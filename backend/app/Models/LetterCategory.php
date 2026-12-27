@@ -48,6 +48,7 @@ class LetterCategory extends Model
     {
         return $this->letters()
             ->where('status', LetterStatus::Published->value)
+            ->where('is_private', false)
             ->whereNotNull('published_at')
             ->where('published_at', '<=', now());
     }

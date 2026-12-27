@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type {
   ActiveInteractionPrompt,
+  AvatarOutfitTheme,
   CabinAudioMix,
   DestinationId,
   QualityPreset,
@@ -75,6 +76,7 @@ export interface WorldManagerOptions {
   readonly qualityPreset: QualityPreset;
   readonly reducedMotion: boolean;
   readonly audioEnabled: boolean;
+  readonly avatarOutfit?: AvatarOutfitTheme;
   readonly callbacks?: WorldManagerCallbacks;
 }
 
@@ -185,6 +187,9 @@ export class WorldManager {
 
     this.physicsManager = new PhysicsManager();
     this.playerController = new PlayerController(this.physicsManager);
+    if (options.avatarOutfit) {
+      this.playerController.setOutfitTheme(options.avatarOutfit);
+    }
     this.playerController.setLocked(true);
     this.threeScene.add(this.playerController.avatar.root);
 
@@ -297,6 +302,28 @@ export class WorldManager {
     this.environmentManager.setReducedMotion(reduced);
     this.sceneManager.setReducedMotion(reduced);
     this.cameraManager.setReducedMotion(reduced);
+  }
+
+  setAvatarOutfit(theme: AvatarOutfitTheme): void {
+    if (this.isDisposed) return;
+    this.playerController.setOutfitTheme(theme);
+    if (!this.isContextLost) {
+      this.renderFrame();
+    }
+  }
+
+  /**
+   * Synchronously renders one clean frame and captures the live WebGL canvas as a PNG data URL
+   * without requiring preserveDrawingBuffer: true on the renderer.
+   */
+  captureSnapshotDataUrl(): string | null {
+    if (this.isDisposed || this.isContextLost) return null;
+    try {
+      this.renderFrame();
+      return this.renderer.domElement.toDataURL('image/png');
+    } catch {
+      return null;
+    }
   }
 
   async setAudioEnabled(enabled: boolean): Promise<void> {

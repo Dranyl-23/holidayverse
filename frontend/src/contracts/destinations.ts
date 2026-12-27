@@ -41,9 +41,17 @@ export const PublicWishSchema = z.object({
   public_id: z.string().min(10),
   content: z.string(),
   display_alias: z.string().nullable(),
+  warmth_count: z.number().int().nonnegative().default(0),
   created_at: z.string(),
 });
 export type PublicWish = z.infer<typeof PublicWishSchema>;
+
+export const WarmthReceiptSchema = z.object({
+  public_id: z.string().min(10),
+  warmth_count: z.number().int().nonnegative(),
+  already_warmed: z.boolean(),
+});
+export type WarmthReceipt = z.infer<typeof WarmthReceiptSchema>;
 
 export const PrivateWishSchema = z.object({
   public_id: z.string().min(10),
@@ -77,6 +85,7 @@ export const KindnessItemSchema = z.object({
   message_type: z.string(),
   content: z.string(),
   display_alias: z.string().nullable(),
+  warmth_count: z.number().int().nonnegative().default(0),
   created_at: z.string(),
   chain_replies: z.array(KindnessReplySchema),
 });

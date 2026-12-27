@@ -19,6 +19,10 @@ export const QUALITY_PRESETS = ['low', 'medium', 'high'] as const;
 export type QualityPreset = (typeof QUALITY_PRESETS)[number];
 export const QualityPresetSchema = z.enum(QUALITY_PRESETS);
 
+export const AVATAR_OUTFIT_THEMES = ['evergreen', 'holly', 'frost', 'cocoa'] as const;
+export type AvatarOutfitTheme = (typeof AVATAR_OUTFIT_THEMES)[number];
+export const AvatarOutfitThemeSchema = z.enum(AVATAR_OUTFIT_THEMES);
+
 export const DESTINATION_STATUSES = ['available', 'preview', 'coming_soon'] as const;
 export type DestinationStatus = (typeof DESTINATION_STATUSES)[number];
 

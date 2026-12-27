@@ -3,6 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Activity,
   ArrowLeft,
+  Camera,
+  Check,
+  Compass,
   Gamepad2,
   MailOpen,
   Map,
@@ -16,24 +19,35 @@ import {
   X,
 } from '@lucide/vue';
 import {
+  AVATAR_OUTFIT_THEMES,
   QUALITY_PRESETS,
   type ActiveInteractionPrompt,
+  type AvatarOutfitTheme,
   type CabinAudioMix,
   type DestinationId,
   type QualityPreset,
 } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
 import { WorldManager, type WorldTelemetry } from '@/world/core/WorldManager';
+import { AVATAR_OUTFIT_PALETTES } from '@/world/player/CharacterAvatar';
 import type { ActiveInspectionCard } from '@/world/scenes/villageInteractables';
 import { VILLAGE_LANDMARKS, getLandmarkById } from '@/world/scenes/villageTopology';
 import {
   computeMonotonicRemainingMs,
 } from '@/features/celebrations/countdownClock';
+import {
+  getPassportProgress,
+  loadExplorerPassport,
+  recordPassportVisit,
+  type PassportState,
+} from '@/features/passport/explorerPassport';
+import { downloadPostcardFromDataUrl } from '@/features/photo/postcardExport';
 import { fetchAuthoritativeTime } from '@/services/destinationsService';
 import HvBrandMark from '@/components/ui/HvBrandMark.vue';
 import DestinationInspectModal from './DestinationInspectModal.vue';
 import InteractionPromptHud from './InteractionPromptHud.vue';
 import MobileControlsOverlay from './MobileControlsOverlay.vue';
+import ExplorerPassportModal from '@/features/passport/ExplorerPassportModal.vue';
 import LetterReaderOverlay from '@/features/letters/LetterReaderOverlay.vue';
 import ObservatoryOverlay from '@/features/celebrations/ObservatoryOverlay.vue';
 import CozyCabinOverlay from '@/features/cabin/CozyCabinOverlay.vue';
@@ -80,6 +94,18 @@ const interactionError = ref<string | null>(null);
 const contextLost = ref(false);
 const isPaused = ref(false);
 const isSettingsOpen = ref(false);
+const isPassportOpen = ref(false);
+const isPhotoMode = ref(false);
+const isCapturingPostcard = ref(false);
+const photoShutterFlash = ref(false);
+const photoStatusText = ref<string | null>(null);
+let photoStatusTimer: ReturnType<typeof setTimeout> | null = null;
+
+const passportState = ref<PassportState>(loadExplorerPassport());
+const passportProgress = computed(() => getPassportProgress(passportState.value));
+const passportToast = ref<{ title: string; detail: string; complete: boolean } | null>(null);
+let passportToastTimer: ReturnType<typeof setTimeout> | null = null;
+
 const isExpanded = ref(false);
 const isWorldHovered = ref(false);
 const showTelemetry = ref(false);
@@ -206,12 +232,14 @@ async function mountWorld(): Promise<void> {
       qualityPreset: worldStore.qualityPreset,
       reducedMotion: worldStore.reducedMotion,
       audioEnabled: worldStore.audioEnabled,
+      avatarOutfit: worldStore.avatarOutfit,
       callbacks: {
         onLoadingProgress: (pct) => {
           loadPercent.value = pct;
         },
         onReady: () => {
           isLoading.value = false;
+          stampLandmark('christmas-village', true);
           void initMidnightWatcher();
           if (isExpanded.value) {
             worldManager?.setExpandedFullscreen(true);
@@ -265,6 +293,7 @@ async function mountWorld(): Promise<void> {
         },
         onSceneChanged: (sceneId) => {
           activeSceneId.value = sceneId;
+          stampLandmark(sceneId, sceneId === 'christmas-village');
           if (sceneId !== 'letter-house' && isLetterReaderOpen.value) {
             isLetterReaderOpen.value = false;
             closeLetterDeskCallback = null;
@@ -292,10 +321,12 @@ async function mountWorld(): Promise<void> {
           }
         },
         onLetterDeskOpened: (onCloseComplete) => {
+          stampLandmark('letter-house');
           closeLetterDeskCallback = onCloseComplete;
           isLetterReaderOpen.value = true;
         },
         onDestinationExperienceOpened: (id, onCloseComplete) => {
+          stampLandmark(id);
           closeDestinationCallback = onCloseComplete;
           if (worldManager) {
             cabinMix.value = worldManager.getCabinAudioMix();
@@ -310,6 +341,14 @@ async function mountWorld(): Promise<void> {
           seatedBenchLabel.value = seated ? (label ?? 'Plaza Bench') : null;
         },
         onPauseRequested: () => {
+          if (isPhotoMode.value) {
+            exitPhotoMode();
+            return;
+          }
+          if (isPassportOpen.value) {
+            closePassportModal();
+            return;
+          }
           if (activeDestinationExperience.value !== null) {
             onCloseDestinationExperience();
             return;
@@ -342,6 +381,9 @@ async function mountWorld(): Promise<void> {
 }
 
 function toggleSettingsModal(): void {
+  if (isPassportOpen.value) {
+    isPassportOpen.value = false;
+  }
   isSettingsOpen.value = !isSettingsOpen.value;
   isPaused.value = isSettingsOpen.value;
   worldManager?.setPaused(isPaused.value);
@@ -351,6 +393,119 @@ function closeSettingsModal(): void {
   isSettingsOpen.value = false;
   isPaused.value = false;
   worldManager?.setPaused(false);
+}
+
+function openPassportModal(): void {
+  if (isSettingsOpen.value) {
+    isSettingsOpen.value = false;
+  }
+  passportToast.value = null;
+  passportState.value = loadExplorerPassport();
+  isPassportOpen.value = true;
+  isPaused.value = true;
+  worldManager?.setPaused(true);
+}
+
+function closePassportModal(): void {
+  isPassportOpen.value = false;
+  isPaused.value = false;
+  worldManager?.setPaused(false);
+}
+
+function stampLandmark(id: DestinationId, silent = false): void {
+  const res = recordPassportVisit(id);
+  passportState.value = res.state;
+  if (!res.newlyStamped) return;
+
+  if (passportToastTimer !== null) {
+    clearTimeout(passportToastTimer);
+    passportToastTimer = null;
+  }
+
+  if (res.justCompletedAll) {
+    worldManager?.triggerObservatoryFireworks(4);
+    worldManager?.playFestiveChime('gift');
+    passportToast.value = {
+      title: 'All 8 Village Stamps Collected!',
+      detail: 'Master Explorer badge unlocked — open Passport to save it.',
+      complete: true,
+    };
+    return;
+  }
+
+  if (!silent) {
+    const progress = getPassportProgress(res.state);
+    passportToast.value = {
+      title: `Passport Stamped · ${res.landmark.shortLabel}`,
+      detail: `${progress.count} of ${progress.total} landmarks visited`,
+      complete: false,
+    };
+    passportToastTimer = setTimeout(() => {
+      passportToastTimer = null;
+      passportToast.value = null;
+    }, 4200);
+  }
+}
+
+function onReplayPassportFireworks(): void {
+  closePassportModal();
+  worldManager?.triggerObservatoryFireworks(4);
+  worldManager?.playFestiveChime('gift');
+}
+
+function enterPhotoMode(): void {
+  if (isSettingsOpen.value) closeSettingsModal();
+  if (isPassportOpen.value) closePassportModal();
+  photoStatusText.value = null;
+  isPhotoMode.value = true;
+}
+
+function exitPhotoMode(): void {
+  isPhotoMode.value = false;
+  photoStatusText.value = null;
+}
+
+async function onCapturePostcard(): Promise<void> {
+  if (!worldManager || isCapturingPostcard.value) return;
+  isCapturingPostcard.value = true;
+
+  try {
+    const snapshotUrl = worldManager.captureSnapshotDataUrl();
+    if (!snapshotUrl) {
+      photoStatusText.value = 'Could not capture frame — try again in a moment.';
+      return;
+    }
+
+    if (!worldStore.reducedMotion) {
+      photoShutterFlash.value = true;
+      setTimeout(() => {
+        photoShutterFlash.value = false;
+      }, 240);
+    }
+
+    worldManager.playFestiveChime('gift');
+
+    const ok = await downloadPostcardFromDataUrl(snapshotUrl, {
+      landmarkName: activeLandmark.value.name,
+    });
+
+    if (photoStatusTimer !== null) {
+      clearTimeout(photoStatusTimer);
+    }
+    photoStatusText.value = ok
+      ? 'Winter Postcard PNG saved!'
+      : 'Unable to save image on this browser.';
+    photoStatusTimer = setTimeout(() => {
+      photoStatusTimer = null;
+      photoStatusText.value = null;
+    }, 3000);
+  } finally {
+    isCapturingPostcard.value = false;
+  }
+}
+
+function selectAvatarOutfit(theme: AvatarOutfitTheme): void {
+  worldStore.setAvatarOutfit(theme);
 }
 
 async function enterExpandedMode(): Promise<void> {
@@ -466,6 +621,7 @@ function toggleReducedMotion(): void {
 
 function onSelectLandmark(id: DestinationId): void {
   const alreadyFocused = id === props.focusedLandmark;
+  stampLandmark(id);
   emit('select-landmark', id);
   closeSettingsModal();
   // When clicking the already-selected landmark, recenter directly to it; otherwise the focusedLandmark watcher travels once cleanly
@@ -664,6 +820,13 @@ watch(
 );
 
 watch(
+  () => worldStore.avatarOutfit,
+  (outfit) => {
+    worldManager?.setAvatarOutfit(outfit);
+  },
+);
+
+watch(
   () => props.focusedLandmark,
   (id) => {
     worldManager?.travelToLandmark(id);
@@ -738,6 +901,14 @@ onBeforeUnmount(() => {
     clearInterval(midnightTickTimer);
     midnightTickTimer = null;
   }
+  if (passportToastTimer !== null) {
+    clearTimeout(passportToastTimer);
+    passportToastTimer = null;
+  }
+  if (photoStatusTimer !== null) {
+    clearTimeout(photoStatusTimer);
+    photoStatusTimer = null;
+  }
   if (mountDeferredObserver) {
     mountDeferredObserver.disconnect();
     mountDeferredObserver = null;
@@ -789,8 +960,8 @@ defineExpose({
   >
     <div ref="canvasHost" class="hv-canvas-host" />
 
-    <!-- Minimal Single-Row Top HUD -->
-    <div class="hv-hud-top-stack">
+    <!-- Minimal Single-Row Top HUD (hidden cleanly in 3D Photo Mode) -->
+    <div v-if="!isPhotoMode" class="hv-hud-top-stack">
       <div class="hv-hud-top">
         <div
           class="hv-hud-title-pill"
@@ -840,6 +1011,28 @@ defineExpose({
           >
             <MailOpen :size="16" aria-hidden="true" />
             <span>Letter House</span>
+          </button>
+
+          <button
+            type="button"
+            class="hv-hud-btn hv-hud-btn--passport"
+            :class="{ 'hv-hud-btn--passport-done': passportProgress.complete }"
+            :aria-label="`Village Explorer Passport: ${passportProgress.count} of ${passportProgress.total} stamps`"
+            title="Village Explorer Passport"
+            @click="openPassportModal"
+          >
+            <Compass :size="16" aria-hidden="true" />
+            <span>{{ passportProgress.count }}/{{ passportProgress.total }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="hv-hud-btn hv-hud-btn--icon"
+            aria-label="Open 3D Photo Mode"
+            title="3D Photo Mode — Save a Winter Postcard"
+            @click="enterPhotoMode"
+          >
+            <Camera :size="16" aria-hidden="true" />
           </button>
 
           <button
@@ -894,6 +1087,24 @@ defineExpose({
         </button>
       </div>
 
+      <!-- Village Explorer Passport Stamp Toast -->
+      <div
+        v-if="passportToast"
+        class="hv-passport-toast"
+        :class="{ 'hv-passport-toast--complete': passportToast.complete }"
+        role="status"
+        aria-live="polite"
+      >
+        <Compass :size="15" aria-hidden="true" />
+        <span><strong>{{ passportToast.title }}</strong> — {{ passportToast.detail }}</span>
+        <button type="button" class="hv-midnight-replay" @click="openPassportModal">
+          {{ passportToast.complete ? 'Claim Badge' : 'Passport' }}
+        </button>
+        <button type="button" class="hv-toast-close" @click="passportToast = null">
+          Dismiss
+        </button>
+      </div>
+
       <!-- Friendly Recoverable Notice Toast -->
       <div v-if="interactionError" class="hv-error-toast" role="alert">
         <span>{{ interactionError }}</span>
@@ -907,8 +1118,10 @@ defineExpose({
     <div
       v-if="
         seatedBenchLabel &&
+          !isPhotoMode &&
           !isLoading &&
           !isSettingsOpen &&
+          !isPassportOpen &&
           !activeInspectionCard &&
           !isLetterReaderOpen &&
           !activeDestinationExperience
@@ -927,8 +1140,10 @@ defineExpose({
     <InteractionPromptHud
       v-if="
         !seatedBenchLabel &&
+          !isPhotoMode &&
           !isLoading &&
           !isSettingsOpen &&
+          !isPassportOpen &&
           !activeInspectionCard &&
           !isLetterReaderOpen &&
           !activeDestinationExperience
@@ -943,8 +1158,10 @@ defineExpose({
     <MobileControlsOverlay
       v-if="
         showTouchControls &&
+          !isPhotoMode &&
           !isLoading &&
           !isSettingsOpen &&
+          !isPassportOpen &&
           !activeInspectionCard &&
           !isLetterReaderOpen &&
           !activeDestinationExperience
@@ -964,7 +1181,7 @@ defineExpose({
 
     <!-- Bottom Quick-Travel Landmark Bar -->
     <nav
-      v-if="activeSceneId === 'christmas-village'"
+      v-if="activeSceneId === 'christmas-village' && !isPhotoMode"
       class="hv-hud-bottom-wrap"
       aria-label="Visit a village destination"
     >
@@ -982,6 +1199,46 @@ defineExpose({
         </button>
       </div>
     </nav>
+
+    <!-- 3D Photo Mode Floating Shutter Controls & Flash -->
+    <div v-if="photoShutterFlash" class="hv-shutter-flash" aria-hidden="true" />
+    <div
+      v-if="isPhotoMode && !isLoading"
+      class="hv-photo-bar-wrap"
+      role="region"
+      aria-label="3D Photo Mode controls"
+    >
+      <div class="hv-photo-bar">
+        <span class="hv-photo-hint" role="status" aria-live="polite">
+          {{ photoStatusText ?? `Photo Mode · Drag to frame ${activeLandmark.shortLabel}` }}
+        </span>
+        <div class="hv-photo-actions">
+          <button
+            type="button"
+            class="hv-photo-shutter"
+            :disabled="isCapturingPostcard"
+            @click="onCapturePostcard"
+          >
+            <Check v-if="photoStatusText && photoStatusText.includes('saved')" :size="16" aria-hidden="true" />
+            <Camera v-else :size="16" aria-hidden="true" />
+            <span>{{ isCapturingPostcard ? 'Saving…' : 'Save Postcard PNG' }}</span>
+          </button>
+          <button type="button" class="hv-photo-exit" @click="exitPhotoMode">
+            <X :size="15" aria-hidden="true" />
+            <span>Done</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Village Explorer Passport Modal -->
+    <ExplorerPassportModal
+      :open="isPassportOpen"
+      :passport="passportState"
+      @close="closePassportModal"
+      @visit-landmark="onSelectLandmark"
+      @replay-fireworks="onReplayPassportFireworks"
+    />
 
     <!-- Letters You Needed Reading Overlay -->
     <LetterReaderOverlay
@@ -1013,11 +1270,13 @@ defineExpose({
       :open="activeDestinationExperience === 'wishing-garden'"
       @close="onCloseDestinationExperience"
       @wish-placed="onWishPlaced"
+      @wish-warmed="onKindnessShared"
     />
     <KindnessSquareOverlay
       :open="activeDestinationExperience === 'kindness-square'"
       @close="onCloseDestinationExperience"
       @kindness-shared="onKindnessShared"
+      @kindness-warmed="onKindnessShared"
     />
     <MemoryLaneOverlay
       :open="activeDestinationExperience === 'memory-lane'"
@@ -1068,6 +1327,32 @@ defineExpose({
               @click="selectQuality(preset)"
             >
               {{ QUALITY_LABELS[preset] }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Cozy Avatar Wardrobe -->
+        <div class="hv-settings-group">
+          <span id="ingame-wardrobe-label" class="hv-settings-label">Traveler Outfit</span>
+          <div class="hv-wardrobe-grid" role="group" aria-labelledby="ingame-wardrobe-label">
+            <button
+              v-for="theme in AVATAR_OUTFIT_THEMES"
+              :key="theme"
+              type="button"
+              class="hv-outfit-btn"
+              :class="{ 'hv-outfit-btn--active': worldStore.avatarOutfit === theme }"
+              :aria-pressed="worldStore.avatarOutfit === theme"
+              @click="selectAvatarOutfit(theme)"
+            >
+              <span class="hv-outfit-swatches" aria-hidden="true">
+                <i :style="{ backgroundColor: AVATAR_OUTFIT_PALETTES[theme].swatchPrimary }" />
+                <i :style="{ backgroundColor: AVATAR_OUTFIT_PALETTES[theme].swatchSecondary }" />
+                <i :style="{ backgroundColor: AVATAR_OUTFIT_PALETTES[theme].swatchAccent }" />
+              </span>
+              <span class="hv-outfit-copy">
+                <strong>{{ AVATAR_OUTFIT_PALETTES[theme].label }}</strong>
+                <small>{{ AVATAR_OUTFIT_PALETTES[theme].subtitle }}</small>
+              </span>
             </button>
           </div>
         </div>
@@ -1450,6 +1735,193 @@ defineExpose({
 .hv-hud-btn--accent:hover {
   background: #e6390b;
   border-color: #e6390b;
+}
+
+.hv-hud-btn--passport {
+  padding: 0.45rem 0.85rem;
+}
+
+.hv-hud-btn--passport-done {
+  border-color: rgba(244, 202, 118, 0.72);
+  color: #fff3d1;
+}
+
+.hv-passport-toast {
+  align-self: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(3, 46, 26, 0.94);
+  border: 1px solid rgba(126, 234, 181, 0.45);
+  box-shadow: 0 12px 28px rgba(2, 24, 14, 0.42);
+  color: #fff9ef;
+  font-size: 0.8rem;
+  pointer-events: auto;
+}
+
+.hv-passport-toast--complete {
+  background: linear-gradient(135deg, rgba(3, 52, 30, 0.96), rgba(16, 84, 48, 0.96));
+  border-color: rgba(244, 202, 118, 0.75);
+}
+
+/* 3D Photo Mode Floating Shutter Controls */
+.hv-shutter-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  background: #ffffff;
+  pointer-events: none;
+  animation: hv-flash-fade 240ms ease-out forwards;
+}
+
+@keyframes hv-flash-fade {
+  from {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.hv-photo-bar-wrap {
+  position: absolute;
+  left: 1.25rem;
+  right: 1.25rem;
+  bottom: 1.35rem;
+  z-index: 12;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.hv-photo-bar {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.65rem 0.5rem 1.15rem;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(3, 40, 23, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(12px);
+  color: var(--hv-ink-on-dark);
+  box-shadow: 0 14px 36px rgba(2, 24, 14, 0.4);
+}
+
+.hv-photo-hint {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: rgba(255, 249, 239, 0.92);
+}
+
+.hv-photo-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.hv-photo-shutter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.35rem 1.05rem;
+  border-radius: var(--hv-radius-pill);
+  border: none;
+  background: var(--hv-accent-vermilion);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.hv-photo-shutter:hover {
+  background: #e6390b;
+}
+
+.hv-photo-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 38px;
+  padding: 0.35rem 0.9rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* Cozy Avatar Wardrobe Swatch Cards inside Settings */
+.hv-wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.hv-outfit-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--hv-radius-md);
+  border: 1.5px solid var(--hv-border-light);
+  background: var(--hv-bg-white);
+  text-align: left;
+  transition:
+    border-color var(--hv-duration-fast) ease,
+    background-color var(--hv-duration-fast) ease;
+}
+
+.hv-outfit-btn:hover {
+  border-color: rgba(0, 96, 52, 0.45);
+}
+
+.hv-outfit-btn--active {
+  border-color: var(--hv-brand-green);
+  background: rgba(0, 96, 52, 0.08);
+}
+
+.hv-outfit-swatches {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.hv-outfit-swatches i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.hv-outfit-swatches i + i {
+  margin-left: -4px;
+}
+
+.hv-outfit-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hv-outfit-copy strong {
+  font-size: 0.8rem;
+  color: var(--hv-brand-green);
+  line-height: 1.2;
+}
+
+.hv-outfit-copy small {
+  font-size: 0.7rem;
+  color: var(--hv-ink-muted);
+  line-height: 1.25;
 }
 
 /* Telemetry & Notice Toast */
@@ -2043,17 +2515,25 @@ defineExpose({
     gap: 0.3rem;
   }
 
+  .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn--passport {
+    margin-left: auto;
+    padding: 0.3rem 0.55rem;
+  }
+
   .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn--settings {
     width: 36px;
     height: 36px;
     padding: 0;
-    margin-left: auto;
   }
 
   .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-hud-btn--icon {
     width: 36px;
     height: 36px;
     padding: 0;
+  }
+
+  .hv-wardrobe-grid {
+    grid-template-columns: 1fr;
   }
 
   .hv-world-frame:not(.hv-world-frame--compact-landscape) .hv-label-full {

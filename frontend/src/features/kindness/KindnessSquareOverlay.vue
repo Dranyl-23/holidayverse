@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Flag, HeartHandshake, Link2, X } from '@lucide/vue';
+import { Flag, Flame, HeartHandshake, Link2, X } from '@lucide/vue';
 import ReportContentModal, {
   type ReportTargetDescriptor,
 } from '@/components/ui/ReportContentModal.vue';
 import type { KindnessItem, ReportReceipt } from '@/contracts';
 import {
   fetchKindnessWall,
+  loadWarmedItemIds,
+  markItemWarmedLocally,
+  sendKindnessWarmth,
   submitKindnessMessage,
 } from '@/services/destinationsService';
 
@@ -17,6 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   'kindness-shared': [];
+  'kindness-warmed': [];
 }>();
 
 const items = ref<KindnessItem[]>([]);
@@ -33,6 +37,8 @@ const errorMessage = ref<string | null>(null);
 const statusBanner = ref<string | null>(null);
 const reportTarget = ref<ReportTargetDescriptor | null>(null);
 const reportedIds = ref<Set<string>>(new Set());
+const warmedIds = ref<Set<string>>(loadWarmedItemIds());
+const warmingId = ref<string | null>(null);
 
 async function loadWall(targetPage = 1): Promise<void> {
   loading.value = true;
@@ -89,6 +95,27 @@ async function onSubmitKindness(): Promise<void> {
   }
 }
 
+async function onSendWarmth(item: KindnessItem): Promise<void> {
+  if (warmingId.value === item.public_id) return;
+  warmingId.value = item.public_id;
+  try {
+    const receipt = await sendKindnessWarmth(item.public_id);
+    items.value = items.value.map((row) =>
+      row.public_id === item.public_id
+        ? { ...row, warmth_count: receipt.warmth_count }
+        : row,
+    );
+    warmedIds.value = markItemWarmedLocally(item.public_id);
+    if (!receipt.already_warmed) {
+      emit('kindness-warmed');
+    }
+  } catch {
+    // Non-blocking
+  } finally {
+    warmingId.value = null;
+  }
+}
+
 function openReportModal(item: KindnessItem): void {
   if (reportedIds.value.has(item.public_id)) return;
   statusBanner.value = null;
@@ -123,6 +150,7 @@ watch(
       statusBanner.value = null;
       errorMessage.value = null;
       reportTarget.value = null;
+      warmedIds.value = loadWarmedItemIds();
       void loadWall(1);
     } else {
       reportTarget.value = null;
@@ -208,6 +236,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
               <div class="hv-wall-foot">
                 <small>— {{ item.display_alias ?? 'Kind Traveler' }}</small>
                 <div class="hv-wall-actions">
+                  <button
+                    type="button"
+                    class="hv-warmth-btn"
+                    :class="{ 'hv-warmth-btn--lit': warmedIds.has(item.public_id) }"
+                    :disabled="warmingId === item.public_id"
+                    :aria-pressed="warmedIds.has(item.public_id)"
+                    :title="warmedIds.has(item.public_id) ? 'Warmth sent' : 'Send warmth to this note'"
+                    @click="onSendWarmth(item)"
+                  >
+                    <Flame :size="13" aria-hidden="true" />
+                    <span>{{ warmedIds.has(item.public_id) ? 'Warmed' : 'Glow' }}</span>
+                    <strong v-if="item.warmth_count > 0">{{ item.warmth_count }}</strong>
+                  </button>
                   <button
                     type="button"
                     class="hv-small-action"
@@ -463,7 +504,44 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 .hv-wall-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
+}
+
+.hv-warmth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 28px;
+  padding: 0.1rem 0.6rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid rgba(255, 67, 16, 0.28);
+  background: rgba(255, 67, 16, 0.06);
+  color: var(--hv-accent-vermilion);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.hv-warmth-btn:hover {
+  background: rgba(255, 67, 16, 0.14);
+}
+
+.hv-warmth-btn--lit {
+  background: var(--hv-accent-vermilion);
+  border-color: var(--hv-accent-vermilion);
+  color: #ffffff;
+}
+
+.hv-warmth-btn--lit:hover {
+  background: #e6390b;
+}
+
+.hv-warmth-btn strong {
+  font-family: var(--hv-font-mono);
+  font-size: 0.7rem;
 }
 
 .hv-small-action {

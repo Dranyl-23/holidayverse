@@ -1,4 +1,4 @@
-import type { PlayerAnimationState, PlayerInputState, Vector3Like } from '@/contracts';
+import type { AvatarOutfitTheme, PlayerAnimationState, PlayerInputState, Vector3Like } from '@/contracts';
 import { CHARACTER_GROUND_CENTER_Y, type PhysicsManager } from '@/world/physics/PhysicsManager';
 import { CharacterAvatar } from './CharacterAvatar';
 
@@ -58,6 +58,10 @@ export class PlayerController {
     this.tuning = tuning;
     this.avatar = new CharacterAvatar();
     this.snapVisualTransform();
+  }
+
+  setOutfitTheme(theme: AvatarOutfitTheme): void {
+    this.avatar.applyOutfitTheme(theme);
   }
 
   setLocked(locked: boolean): void {

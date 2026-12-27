@@ -142,7 +142,13 @@ export function renderLetterKeepsakeCanvas(letter: PublishedLetter): HTMLCanvasE
   ctx.font = '700 20px "DM Sans", "Segoe UI", system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText('THE LETTER HOUSE  ·  LETTERS YOU NEEDED', innerX + 76, sealCy - 10);
+  ctx.fillText(
+    letter.is_private
+      ? 'THE LETTER HOUSE  ·  A PERSONAL LETTER FOR YOU'
+      : 'THE LETTER HOUSE  ·  LETTERS YOU NEEDED',
+    innerX + 76,
+    sealCy - 10,
+  );
 
   ctx.fillStyle = '#006034';
   ctx.font = '600 22px "DM Sans", "Segoe UI", system-ui, sans-serif';
@@ -171,7 +177,17 @@ export function renderLetterKeepsakeCanvas(letter: PublishedLetter): HTMLCanvasE
   ctx.beginPath();
   ctx.roundRect(innerX, cursorY, 84, 5, 3);
   ctx.fill();
-  cursorY += 42;
+  cursorY += 38;
+
+  // Optional personal salutation ("Dear [Name],")
+  const recipient = letter.recipient_name?.trim();
+  if (recipient) {
+    ctx.fillStyle = '#006034';
+    ctx.font = 'italic 400 34px "Instrument Serif", Georgia, serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`Dear ${recipient},`, innerX, cursorY);
+    cursorY += 54;
+  }
 
   // 5. Body Paragraphs (auto-scaled gently so long letters stay comfortably readable inside frame)
   const paragraphs = letter.body

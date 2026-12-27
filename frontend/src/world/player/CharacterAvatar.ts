@@ -1,7 +1,91 @@
 import * as THREE from 'three';
-import type { PlayerAnimationState } from '@/contracts';
+import type { AvatarOutfitTheme, PlayerAnimationState } from '@/contracts';
 import { ResourceTracker } from '@/world/core/ResourceTracker';
 import { createContactShadowTexture } from '@/world/environment/proceduralTextures';
+
+export interface AvatarOutfitPalette {
+  readonly id: AvatarOutfitTheme;
+  readonly label: string;
+  readonly subtitle: string;
+  readonly coat: number;
+  readonly coatSheen: number;
+  readonly trim: number;
+  readonly knit: number;
+  readonly knitSheen: number;
+  readonly accent: number;
+  readonly accentEmissive: number;
+  readonly boot: number;
+  readonly swatchPrimary: string;
+  readonly swatchSecondary: string;
+  readonly swatchAccent: string;
+}
+
+export const AVATAR_OUTFIT_PALETTES: Record<AvatarOutfitTheme, AvatarOutfitPalette> = {
+  evergreen: {
+    id: 'evergreen',
+    label: 'Evergreen Classic',
+    subtitle: 'Cream wool & pine knit',
+    coat: 0xf4eee3,
+    coatSheen: 0xfff9f0,
+    trim: 0xeae1d2,
+    knit: 0x005c31,
+    knitSheen: 0x289962,
+    accent: 0xff4310,
+    accentEmissive: 0x4a0f00,
+    boot: 0x3b2519,
+    swatchPrimary: '#f4eee3',
+    swatchSecondary: '#005c31',
+    swatchAccent: '#ff4310',
+  },
+  holly: {
+    id: 'holly',
+    label: 'Holly Berry',
+    subtitle: 'Cranberry wool & gold mittens',
+    coat: 0x93202a,
+    coatSheen: 0xd45762,
+    trim: 0xf5ece0,
+    knit: 0x0c5132,
+    knitSheen: 0x2c8c5e,
+    accent: 0xeab54e,
+    accentEmissive: 0x4d3105,
+    boot: 0x2e1b13,
+    swatchPrimary: '#93202a',
+    swatchSecondary: '#0c5132',
+    swatchAccent: '#eab54e',
+  },
+  frost: {
+    id: 'frost',
+    label: 'Midnight Frost',
+    subtitle: 'Winter navy & glacier scarf',
+    coat: 0x1f3858,
+    coatSheen: 0x5682b5,
+    trim: 0xebf1f7,
+    knit: 0x4f84a8,
+    knitSheen: 0x97c5e3,
+    accent: 0xe85a47,
+    accentEmissive: 0x47120c,
+    boot: 0x212936,
+    swatchPrimary: '#1f3858',
+    swatchSecondary: '#4f84a8',
+    swatchAccent: '#e85a47',
+  },
+  cocoa: {
+    id: 'cocoa',
+    label: 'Golden Cocoa',
+    subtitle: 'Warm camel & toasted spruce',
+    coat: 0x915b3a,
+    coatSheen: 0xc98d65,
+    trim: 0xf0e4d1,
+    knit: 0x374c3b,
+    knitSheen: 0x648269,
+    accent: 0xde5c26,
+    accentEmissive: 0x451806,
+    boot: 0x2e1b11,
+    swatchPrimary: '#915b3a',
+    swatchSecondary: '#374c3b',
+    swatchAccent: '#de5c26',
+  },
+};
 
 /**
  * Storybook-detailed winter traveler avatar aligned with HolidayVerse's Editorial Evergreen palette:
@@ -22,7 +106,13 @@ export class CharacterAvatar {
   private readonly rightLeg: THREE.Group;
   private readonly scarfTail: THREE.Mesh;
   private readonly handLanternLight: THREE.PointLight;
+  private readonly coatMat: THREE.MeshPhysicalMaterial;
+  private readonly furTrimMat: THREE.MeshStandardMaterial;
+  private readonly knitMat: THREE.MeshPhysicalMaterial;
+  private readonly accentMat: THREE.MeshPhysicalMaterial;
+  private readonly bootMat: THREE.MeshStandardMaterial;
 
+  private outfitTheme: AvatarOutfitTheme = 'evergreen';
   private animClock = 0;
   private stridePhase = 0;
   private strideBlend = 0;
@@ -33,38 +123,45 @@ export class CharacterAvatar {
   constructor() {
     this.root.name = 'PlayerAvatar';
 
+    const initial = AVATAR_OUTFIT_PALETTES.evergreen;
     const coatMat = this.tracker.trackMaterial(
       new THREE.MeshPhysicalMaterial({
-        color: 0xf4eee3,
+        color: initial.coat,
         roughness: 0.85,
         sheen: 0.55,
         sheenRoughness: 0.6,
-        sheenColor: new THREE.Color(0xfff9f0),
+        sheenColor: new THREE.Color(initial.coatSheen),
       }),
     );
     const furTrimMat = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0xeae1d2, roughness: 0.94 }),
+      new THREE.MeshStandardMaterial({ color: initial.trim, roughness: 0.94 }),
     );
     const evergreenMat = this.tracker.trackMaterial(
       new THREE.MeshPhysicalMaterial({
-        color: 0x005c31,
+        color: initial.knit,
         roughness: 0.78,
         sheen: 0.45,
-        sheenColor: new THREE.Color(0x289962),
+        sheenColor: new THREE.Color(initial.knitSheen),
       }),
     );
     const vermilionMat = this.tracker.trackMaterial(
       new THREE.MeshPhysicalMaterial({
-        color: 0xff4310,
-        emissive: 0x4a0f00,
+        color: initial.accent,
+        emissive: initial.accentEmissive,
         emissiveIntensity: 0.28,
         roughness: 0.36,
         clearcoat: 0.4,
       }),
     );
     const bootMat = this.tracker.trackMaterial(
-      new THREE.MeshStandardMaterial({ color: 0x3b2519, roughness: 0.65, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ color: initial.boot, roughness: 0.65, metalness: 0.08 }),
     );
+
+    this.coatMat = coatMat;
+    this.furTrimMat = furTrimMat;
+    this.knitMat = evergreenMat;
+    this.accentMat = vermilionMat;
+    this.bootMat = bootMat;
     const brassMat = this.tracker.trackMaterial(
       new THREE.MeshStandardMaterial({ color: 0xe3b966, roughness: 0.26, metalness: 0.86 }),
     );
@@ -647,6 +744,35 @@ export class CharacterAvatar {
       rightArmX: Math.round(this.rightArm.rotation.x * 1000) / 1000,
       strideBlend: Math.round(this.strideBlend * 1000) / 1000,
       bodyY: Math.round(this.bodyPivot.position.y * 1000) / 1000,
+    };
+  }
+
+  /**
+   * Instantly swaps coat, trim, knit hat/scarf, mittens, and boots in-place
+   * without allocating new geometries, materials, or draw calls.
+   */
+  applyOutfitTheme(theme: AvatarOutfitTheme): void {
+    const palette = AVATAR_OUTFIT_PALETTES[theme] ?? AVATAR_OUTFIT_PALETTES.evergreen;
+    this.outfitTheme = palette.id;
+    this.coatMat.color.setHex(palette.coat);
+    this.coatMat.sheenColor.setHex(palette.coatSheen);
+    this.furTrimMat.color.setHex(palette.trim);
+    this.knitMat.color.setHex(palette.knit);
+    this.knitMat.sheenColor.setHex(palette.knitSheen);
+    this.accentMat.color.setHex(palette.accent);
+    this.accentMat.emissive.setHex(palette.accentEmissive);
+    this.bootMat.color.setHex(palette.boot);
+  }
+
+  getOutfitTheme(): AvatarOutfitTheme {
+    return this.outfitTheme;
+  }
+
+  getOutfitColorHex(): { coat: string; knit: string; accent: string } {
+    return {
+      coat: `#${this.coatMat.color.getHexString()}`,
+      knit: `#${this.knitMat.color.getHexString()}`,
+      accent: `#${this.accentMat.color.getHexString()}`,
     };
   }
 

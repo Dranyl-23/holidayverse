@@ -62,6 +62,9 @@ Route::prefix('v1')
             Route::get('/private/{publicId}', [WishController::class, 'showPrivate'])
                 ->middleware('throttle:20,1,wishes_private')
                 ->name('api.v1.wishes.private');
+            Route::post('/{publicId}/warmth', [WishController::class, 'warmth'])
+                ->middleware('throttle:30,1,warmth_react')
+                ->name('api.v1.wishes.warmth');
         });
 
         // Kindness Square
@@ -70,6 +73,9 @@ Route::prefix('v1')
             Route::post('/', [KindnessController::class, 'store'])
                 ->middleware('throttle:5,1,kindness_submit')
                 ->name('api.v1.kindness.store');
+            Route::post('/{publicId}/warmth', [KindnessController::class, 'warmth'])
+                ->middleware('throttle:30,1,warmth_react')
+                ->name('api.v1.kindness.warmth');
         });
 
         // Cozy Cabin Live Hangout Lounge

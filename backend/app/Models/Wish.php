@@ -22,6 +22,7 @@ class Wish extends Model
         'visibility',
         'moderation_status',
         'report_count',
+        'warmth_count',
         'access_token_hash',
         'submitter_hash',
         'moderated_at',
@@ -47,6 +48,7 @@ class Wish extends Model
             'visibility' => ContentVisibility::class,
             'moderation_status' => ModerationStatus::class,
             'report_count' => 'integer',
+            'warmth_count' => 'integer',
             'moderated_at' => 'datetime',
         ];
     }

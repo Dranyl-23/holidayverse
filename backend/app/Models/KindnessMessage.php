@@ -24,6 +24,7 @@ class KindnessMessage extends Model
         'display_alias',
         'moderation_status',
         'report_count',
+        'warmth_count',
         'submitter_hash',
         'moderated_at',
         'moderated_by',
@@ -47,6 +48,7 @@ class KindnessMessage extends Model
         return [
             'moderation_status' => ModerationStatus::class,
             'report_count' => 'integer',
+            'warmth_count' => 'integer',
             'moderated_at' => 'datetime',
         ];
     }

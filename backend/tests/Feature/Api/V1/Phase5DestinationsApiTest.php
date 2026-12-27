@@ -388,4 +388,111 @@ final class Phase5DestinationsApiTest extends TestCase
         $afterLeave = $this->getJson('/api/v1/cabin/lounge')->assertOk();
         $afterLeave->assertJsonPath('data.active_count', 0);
     }
+
+    public function test_private_shareable_letters_require_token_and_stay_excluded_from_public_discovery(): void
+    {
+        $this->seed(LettersSeeder::class);
+
+        $beforeCategories = $this->getJson('/api/v1/letters/categories')->assertOk();
+        $beforeCount = (int) collect($beforeCategories->json('data'))
+            ->firstWhere('slug', 'love-and-appreciation')['published_count'];
+
+        $created = $this->postJson('/api/v1/letters', [
+            'category_slug' => 'love-and-appreciation',
+            'title' => 'For Your Quiet December Evening',
+            'recipient_name' => 'Maya',
+            'body' => 'Thank you for walking beside me through every season this year. May 2027 bring you steady joy and peaceful mornings.',
+            'attribution' => 'Your Old Friend',
+            'is_private' => true,
+        ])->assertCreated();
+
+        $created->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.is_private', true)
+            ->assertJsonPath('data.letter.recipient_name', 'Maya')
+            ->assertJsonPath('data.letter.is_private', true);
+
+        $publicId = (string) $created->json('data.public_id');
+        $shareToken = (string) $created->json('data.share_token');
+        $this->assertNotSame('', $shareToken);
+        $this->assertSame(32, strlen($shareToken));
+
+        // Category count MUST NOT include the private letter
+        $afterCategories = $this->getJson('/api/v1/letters/categories')->assertOk();
+        $afterCount = (int) collect($afterCategories->json('data'))
+            ->firstWhere('slug', 'love-and-appreciation')['published_count'];
+        $this->assertSame($beforeCount, $afterCount);
+
+        // Random letter draws MUST NEVER return the private letter
+        for ($i = 0; $i < 12; $i++) {
+            $drawn = $this->getJson('/api/v1/letters/random?category=love-and-appreciation')->assertOk();
+            $this->assertNotSame($publicId, $drawn->json('data.public_id'));
+        }
+
+        // Fetching without token or with wrong token returns 404 (no enumeration leak)
+        $this->getJson('/api/v1/letters/'.$publicId)->assertNotFound();
+        $this->getJson('/api/v1/letters/'.$publicId, ['X-Letter-Token' => 'wrong-token'])->assertNotFound();
+
+        // Fetching with valid X-Letter-Token header returns 200 with no-store Cache-Control
+        $privateFetch = $this->getJson('/api/v1/letters/'.$publicId, [
+            'X-Letter-Token' => $shareToken,
+        ])->assertOk()
+            ->assertJsonPath('data.public_id', $publicId)
+            ->assertJsonPath('data.recipient_name', 'Maya')
+            ->assertJsonPath('data.is_private', true);
+
+        $this->assertStringContainsString('no-store', (string) $privateFetch->headers->get('Cache-Control'));
+    }
+
+    public function test_send_warmth_glow_counters_increment_once_per_visitor_on_wishes_and_kindness(): void
+    {
+        $this->seed(Phase5DestinationsSeeder::class);
+
+        $wishFeed = $this->getJson('/api/v1/wishes')->assertOk();
+        $wishId = (string) $wishFeed->json('data.0.public_id');
+        $this->assertSame(0, (int) $wishFeed->json('data.0.warmth_count'));
+
+        // First visitor warms the wish
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.10'])
+            ->postJson('/api/v1/wishes/'.$wishId.'/warmth')
+            ->assertCreated()
+            ->assertJsonPath('data.warmth_count', 1)
+            ->assertJsonPath('data.already_warmed', false);
+
+        // Same visitor tapping again does NOT double-count
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.10'])
+            ->postJson('/api/v1/wishes/'.$wishId.'/warmth')
+            ->assertOk()
+            ->assertJsonPath('data.warmth_count', 1)
+            ->assertJsonPath('data.already_warmed', true);
+
+        // Second visitor warms the same wish -> count becomes 2
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.11'])
+            ->postJson('/api/v1/wishes/'.$wishId.'/warmth')
+            ->assertCreated()
+            ->assertJsonPath('data.warmth_count', 2)
+            ->assertJsonPath('data.already_warmed', false);
+
+        // Verify updated warmth_count appears in public wishes listing
+        $wishRow = collect($this->getJson('/api/v1/wishes')->json('data'))->firstWhere('public_id', $wishId);
+        $this->assertSame(2, (int) ($wishRow['warmth_count'] ?? 0));
+
+        // Same deduplicated warmth flow on Kindness Square notes
+        $kindnessFeed = $this->getJson('/api/v1/kindness')->assertOk();
+        $kindnessId = (string) $kindnessFeed->json('data.0.public_id');
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.20'])
+            ->postJson('/api/v1/kindness/'.$kindnessId.'/warmth')
+            ->assertCreated()
+            ->assertJsonPath('data.warmth_count', 1)
+            ->assertJsonPath('data.already_warmed', false);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.20'])
+            ->postJson('/api/v1/kindness/'.$kindnessId.'/warmth')
+            ->assertOk()
+            ->assertJsonPath('data.warmth_count', 1)
+            ->assertJsonPath('data.already_warmed', true);
+
+        $kindnessRow = collect($this->getJson('/api/v1/kindness')->json('data'))->firstWhere('public_id', $kindnessId);
+        $this->assertSame(1, (int) ($kindnessRow['warmth_count'] ?? 0));
+    }
 }

@@ -8,6 +8,7 @@ const MAX_RECENT_IDS = 50;
 const SavedLetterEntrySchema = z.object({
   public_id: z.string().min(10),
   title: z.string().min(1),
+  recipient_name: z.string().nullable().optional(),
   body: z.string().min(1),
   attribution: z.string().nullable(),
   category_name: z.string().min(1),
@@ -49,6 +50,7 @@ export function toggleSaveLetterLocally(letter: PublishedLetter): {
     const entry: SavedLetterEntry = {
       public_id: letter.public_id,
       title: letter.title,
+      recipient_name: letter.recipient_name ?? null,
       body: letter.body,
       attribution: letter.attribution,
       category_name: letter.category.name,

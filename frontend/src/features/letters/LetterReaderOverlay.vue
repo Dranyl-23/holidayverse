@@ -8,6 +8,8 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Globe,
+  Lock,
   MailOpen,
   PenLine,
   RefreshCw,
@@ -64,11 +66,14 @@ const recentIds = ref<string[]>([]);
 // Custom visitor letter composer state
 const composeCategory = ref<LetterCategorySlug>('christmas-greetings');
 const composeTitle = ref('');
+const composeRecipient = ref('');
 const composeBody = ref('');
 const composeAttribution = ref('');
+const composePrivate = ref(false);
 const composeSubmitting = ref(false);
 const composeError = ref<string | null>(null);
 const composeNotice = ref<string | null>(null);
+const activeShareToken = ref<string | null>(null);
 
 // Progressive text reveal & GSAP animation state
 const revealedParagraphCount = ref(0);
@@ -106,7 +111,20 @@ const visibleParagraphs = computed<string[]>(() => {
 const shareUrl = computed<string>(() => {
   const id = machine.value.currentLetter?.public_id;
   if (!id || typeof window === 'undefined') return '';
-  return `${window.location.origin}/letters/${id}`;
+  const base = `${window.location.origin}/letters/${id}`;
+  if (activeShareToken.value) {
+    return `${base}?t=${encodeURIComponent(activeShareToken.value)}`;
+  }
+  return base;
+});
+
+const shareRouteLocation = computed(() => {
+  const id = machine.value.currentLetter?.public_id;
+  if (!id) return '/';
+  if (activeShareToken.value) {
+    return { path: `/letters/${id}`, query: { t: activeShareToken.value } };
+  }
+  return `/letters/${id}`;
 });
 
 function dispatch(event: LetterMachineEvent): void {
@@ -250,6 +268,7 @@ async function openRandomLetter(category: LetterCategorySlug | null): Promise<vo
   clearRevealTimer();
   copyFeedback.value = false;
   shareFeedback.value = null;
+  activeShareToken.value = null;
 
   dispatch({ type: 'CHOOSE_CATEGORY', category });
   letterFetching.value = true;
@@ -347,6 +366,7 @@ function openSavedLetter(entry: SavedLetterEntry): void {
   clearRevealTimer();
   copyFeedback.value = false;
   shareFeedback.value = null;
+  activeShareToken.value = null;
 
   const asPublished: PublishedLetter = {
     public_id: entry.public_id,
@@ -355,6 +375,7 @@ function openSavedLetter(entry: SavedLetterEntry): void {
       name: entry.category_name,
     },
     title: entry.title,
+    recipient_name: entry.recipient_name ?? null,
     body: entry.body,
     attribution: entry.attribution,
     tags: [],
@@ -390,20 +411,28 @@ async function onSubmitCustomLetter(): Promise<void> {
     const res = await submitCustomLetter({
       category_slug: composeCategory.value,
       title,
+      recipient_name: composeRecipient.value.trim() || undefined,
       body,
       attribution: composeAttribution.value.trim() || undefined,
+      is_private: composePrivate.value,
     });
 
     composeTitle.value = '';
+    composeRecipient.value = '';
     composeBody.value = '';
     composeAttribution.value = '';
+    const wasPrivate = composePrivate.value;
+    composePrivate.value = false;
 
-    // Refresh category counts so the new letter is reflected immediately
+    // Refresh category counts so public letters are reflected immediately
     void loadCategories();
 
     if (res.letter) {
+      activeShareToken.value = res.share_token ?? null;
       isCurrentSaved.value = isLetterSavedLocally(res.letter.public_id);
-      shareFeedback.value = res.message;
+      shareFeedback.value = wasPrivate
+        ? 'Private letter sealed! Copy the private link below to send it to your friend.'
+        : res.message;
       dispatch({ type: 'LETTER_LOADED', letter: res.letter, notice: null });
       dispatch({ type: 'ENVELOPE_OPENED' });
       revealedParagraphCount.value = paragraphs.value.length;
@@ -412,6 +441,7 @@ async function onSubmitCustomLetter(): Promise<void> {
       await nextTick();
       animateLetterSheetEntrance();
     } else {
+      activeShareToken.value = null;
       composeNotice.value = res.message;
     }
   } catch (err) {
@@ -463,6 +493,7 @@ async function onCopyLetter(): Promise<void> {
     letter.title,
     `(${letter.category.name})`,
     '',
+    ...(letter.recipient_name ? [`Dear ${letter.recipient_name},`, ''] : []),
     letter.body,
     letter.attribution ? `\n— ${letter.attribution}` : '',
     '',
@@ -495,7 +526,9 @@ async function onShareLetter(): Promise<void> {
   if (!url) return;
   const copied = await copyText(url);
   shareFeedback.value = copied
-    ? 'Link copied — shares only this letter.'
+    ? activeShareToken.value
+      ? 'Private link copied! Anyone with this link can break the wax seal and read it.'
+      : 'Link copied — shares only this letter.'
     : url;
 }
 
@@ -503,6 +536,7 @@ function onReadAnother(): void {
   clearRevealTimer();
   copyFeedback.value = false;
   shareFeedback.value = null;
+  activeShareToken.value = null;
   props.resetEnvelope?.();
   dispatch({ type: 'READ_ANOTHER' });
 }
@@ -511,6 +545,7 @@ function requestSafeClose(): void {
   abortInFlightFetch();
   killOverlayEnvelopeTl();
   clearRevealTimer();
+  activeShareToken.value = null;
   dispatch({ type: 'REQUEST_CLOSE' });
   props.resetEnvelope?.();
   dispatch({ type: 'CLOSE_COMPLETE' });
@@ -746,9 +781,39 @@ onBeforeUnmount(() => {
             @submit.prevent="onSubmitCustomLetter"
           >
             <p class="hv-picker-lead">
-              Leave a heartfelt holiday letter for another village visitor who might need your
-              words tonight. Once sealed, you can also share its card link or save it as an image.
+              Write a warm holiday letter for the public village desk, or seal a personal
+              private link to send directly to someone special.
             </p>
+
+            <div class="hv-compose-field">
+              <span class="hv-compose-label">Who Is This Letter For?</span>
+              <div class="hv-delivery-grid" role="radiogroup" aria-label="Letter visibility">
+                <label class="hv-delivery-card" :class="{ 'hv-delivery-card--active': !composePrivate }">
+                  <input
+                    :checked="!composePrivate"
+                    type="radio"
+                    name="letter-visibility"
+                    @change="composePrivate = false"
+                  >
+                  <div class="hv-delivery-copy">
+                    <strong><Globe :size="14" aria-hidden="true" /> Public Village Desk</strong>
+                    <small>Random visitors at The Letter House can discover and read your words.</small>
+                  </div>
+                </label>
+                <label class="hv-delivery-card" :class="{ 'hv-delivery-card--active': composePrivate }">
+                  <input
+                    :checked="composePrivate"
+                    type="radio"
+                    name="letter-visibility"
+                    @change="composePrivate = true"
+                  >
+                  <div class="hv-delivery-copy">
+                    <strong><Lock :size="14" aria-hidden="true" /> Private Link Only (Send to a Friend)</strong>
+                    <small>Hidden from the public desk. Your friend gets a wax-seal unsealing card.</small>
+                  </div>
+                </label>
+              </div>
+            </div>
 
             <div class="hv-compose-field">
               <span class="hv-compose-label">Choose a Letter Theme</span>
@@ -766,15 +831,27 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <label class="hv-compose-field">
-              <span class="hv-compose-label">Letter Title</span>
-              <input
-                v-model="composeTitle"
-                type="text"
-                maxlength="120"
-                placeholder="e.g., For Anyone Still Finding Their Way"
-              >
-            </label>
+            <div class="hv-compose-row">
+              <label class="hv-compose-field">
+                <span class="hv-compose-label">Letter Title</span>
+                <input
+                  v-model="composeTitle"
+                  type="text"
+                  maxlength="120"
+                  placeholder="e.g., For Anyone Still Finding Their Way"
+                >
+              </label>
+
+              <label class="hv-compose-field">
+                <span class="hv-compose-label">For (Recipient's Name — Optional)</span>
+                <input
+                  v-model="composeRecipient"
+                  type="text"
+                  maxlength="60"
+                  placeholder="e.g., Maya, Mom, or Best Friend"
+                >
+              </label>
+            </div>
 
             <label class="hv-compose-field">
               <div class="hv-compose-label-row">
@@ -809,7 +886,15 @@ onBeforeUnmount(() => {
             <div class="hv-compose-actions">
               <button type="submit" class="hv-primary-pill" :disabled="composeSubmitting">
                 <Send :size="15" aria-hidden="true" />
-                <span>{{ composeSubmitting ? 'Sealing Letter…' : 'Seal & Place on Desk' }}</span>
+                <span>
+                  {{
+                    composeSubmitting
+                      ? 'Sealing Letter…'
+                      : composePrivate
+                        ? 'Seal & Create Private Link'
+                        : 'Seal & Place on Desk'
+                  }}
+                </span>
               </button>
             </div>
           </form>
@@ -843,6 +928,10 @@ onBeforeUnmount(() => {
         <div v-else-if="machine.currentLetter" ref="readingBodyRef" class="hv-reading-body">
           <div class="hv-letter-meta-row">
             <span class="hv-category-pill">{{ machine.currentLetter.category.name }}</span>
+            <span v-if="machine.currentLetter.is_private" class="hv-private-pill">
+              <Lock :size="12" aria-hidden="true" />
+              <span>Private Link Only</span>
+            </span>
             <span v-if="machine.selectionNotice === 'cycle_reset'" class="hv-meta-note">
               You have read every letter in this category — revisiting with fresh eyes.
             </span>
@@ -852,6 +941,9 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="hv-letter-prose" aria-live="polite">
+            <p v-if="machine.currentLetter.recipient_name" class="hv-salutation">
+              Dear {{ machine.currentLetter.recipient_name }},
+            </p>
             <p
               v-for="(para, idx) in visibleParagraphs"
               :key="idx"
@@ -875,11 +967,11 @@ onBeforeUnmount(() => {
             <div v-if="shareFeedback" class="hv-share-banner" role="status" aria-live="polite">
               <span>{{ shareFeedback }}</span>
               <RouterLink
-                :to="`/letters/${machine.currentLetter.public_id}`"
+                :to="shareRouteLocation"
                 class="hv-share-link"
                 target="_blank"
               >
-                <span>Open Public Card</span>
+                <span>{{ activeShareToken ? 'Preview Friend Card' : 'Open Public Card' }}</span>
                 <ExternalLink :size="14" aria-hidden="true" />
               </RouterLink>
             </div>
@@ -911,7 +1003,7 @@ onBeforeUnmount(() => {
 
               <button type="button" class="hv-action-pill" @click="onShareLetter">
                 <Share2 :size="16" aria-hidden="true" />
-                <span>Share Link</span>
+                <span>{{ activeShareToken ? 'Copy Private Link' : 'Share Link' }}</span>
               </button>
 
               <button type="button" class="hv-primary-pill" @click="onReadAnother">
@@ -1419,6 +1511,87 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: flex-end;
   padding-top: 0.2rem;
+}
+
+.hv-compose-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 0.75rem;
+}
+
+.hv-delivery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 0.55rem;
+}
+
+.hv-delivery-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--hv-radius-sm);
+  border: 1.5px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  cursor: pointer;
+  transition:
+    border-color var(--hv-duration-fast) ease,
+    background-color var(--hv-duration-fast) ease;
+}
+
+.hv-delivery-card input[type='radio'] {
+  margin-top: 2px;
+}
+
+.hv-delivery-card:hover {
+  border-color: rgba(0, 96, 52, 0.45);
+}
+
+.hv-delivery-card--active {
+  border-color: var(--hv-brand-green);
+  background: rgba(0, 96, 52, 0.08);
+}
+
+.hv-delivery-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.hv-delivery-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--hv-text-xs);
+  color: var(--hv-brand-green);
+}
+
+.hv-delivery-copy small {
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--hv-ink-muted);
+}
+
+.hv-private-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--hv-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.25rem 0.7rem;
+  border-radius: var(--hv-radius-pill);
+  background: rgba(255, 67, 16, 0.1);
+  color: var(--hv-accent-vermilion);
+}
+
+.hv-salutation {
+  font-family: var(--hv-font-editorial);
+  font-style: italic;
+  font-size: clamp(1.3rem, 2.1vw, 1.55rem);
+  color: var(--hv-brand-green);
+  margin: 0;
 }
 
 /* Reading Experience */

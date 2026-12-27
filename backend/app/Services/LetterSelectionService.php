@@ -111,18 +111,32 @@ final class LetterSelectionService
         ];
     }
 
-    public function findPublishedByPublicId(string $publicId): ?Letter
+    public function findPublishedByPublicId(string $publicId, ?string $shareToken = null): ?Letter
     {
         $normalized = strtoupper(trim($publicId));
         if (preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/', $normalized) !== 1) {
             return null;
         }
 
-        return Letter::query()
+        $letter = Letter::query()
             ->published()
             ->with('category')
             ->where('public_id', $normalized)
             ->first();
+
+        if ($letter === null) {
+            return null;
+        }
+
+        if ($letter->is_private) {
+            $token = is_string($shareToken) ? trim($shareToken) : '';
+            $expectedHash = is_string($letter->private_token_hash) ? $letter->private_token_hash : '';
+            if ($token === '' || $expectedHash === '' || ! hash_equals($expectedHash, hash('sha256', $token))) {
+                return null;
+            }
+        }
+
+        return $letter;
     }
 
     /**
@@ -130,7 +144,7 @@ final class LetterSelectionService
      */
     private function pickRandomPublished(?int $categoryId, array $excludePublicIds): ?Letter
     {
-        $query = Letter::query()->published()->with('category');
+        $query = Letter::query()->publiclyDiscoverable()->with('category');
 
         if ($categoryId !== null) {
             $query->where('category_id', $categoryId);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Check, Copy, Flag, Lock, Star, X } from '@lucide/vue';
+import { Check, Copy, Flag, Flame, Lock, Star, X } from '@lucide/vue';
 import ReportContentModal, {
   type ReportTargetDescriptor,
 } from '@/components/ui/ReportContentModal.vue';
@@ -8,6 +8,9 @@ import type { PrivateWish, PublicWish, ReportReceipt, SubmissionResult } from '@
 import {
   fetchPrivateWish,
   fetchPublicWishes,
+  loadWarmedItemIds,
+  markItemWarmedLocally,
+  sendWishWarmth,
   submitWish,
 } from '@/services/destinationsService';
 
@@ -18,6 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   'wish-placed': [];
+  'wish-warmed': [];
 }>();
 
 const tab = ref<'stars' | 'leave' | 'private'>('stars');
@@ -42,10 +46,12 @@ const lookupLoading = ref(false);
 const lookupError = ref<string | null>(null);
 const unlockedWish = ref<PrivateWish | null>(null);
 
-// Report status
+// Report & Send Warmth state
 const reportBanner = ref<string | null>(null);
 const reportTarget = ref<ReportTargetDescriptor | null>(null);
 const reportedIds = ref<Set<string>>(new Set());
+const warmedIds = ref<Set<string>>(loadWarmedItemIds());
+const warmingId = ref<string | null>(null);
 
 async function loadWishes(targetPage = 1): Promise<void> {
   loading.value = true;
@@ -124,6 +130,27 @@ async function onLookupPrivate(): Promise<void> {
   }
 }
 
+async function onSendWarmth(wish: PublicWish): Promise<void> {
+  if (warmingId.value === wish.public_id) return;
+  warmingId.value = wish.public_id;
+  try {
+    const receipt = await sendWishWarmth(wish.public_id);
+    wishes.value = wishes.value.map((item) =>
+      item.public_id === wish.public_id
+        ? { ...item, warmth_count: receipt.warmth_count }
+        : item,
+    );
+    warmedIds.value = markItemWarmedLocally(wish.public_id);
+    if (!receipt.already_warmed) {
+      emit('wish-warmed');
+    }
+  } catch {
+    // Non-blocking: leave card state unchanged
+  } finally {
+    warmingId.value = null;
+  }
+}
+
 function openReportModal(wish: PublicWish): void {
   if (reportedIds.value.has(wish.public_id)) return;
   reportBanner.value = null;
@@ -156,6 +183,7 @@ watch(
     if (isOpen) {
       reportBanner.value = null;
       reportTarget.value = null;
+      warmedIds.value = loadWarmedItemIds();
       void loadWishes(1);
     } else {
       reportTarget.value = null;
@@ -227,16 +255,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             <p class="hv-star-text">“{{ w.content }}”</p>
             <div class="hv-star-foot">
               <small>— {{ w.display_alias ?? 'Anonymous Star' }}</small>
-              <button
-                type="button"
-                class="hv-report-btn"
-                :disabled="reportedIds.has(w.public_id)"
-                :title="reportedIds.has(w.public_id) ? 'Already reported' : 'Report this wish'"
-                @click="openReportModal(w)"
-              >
-                <Flag :size="13" aria-hidden="true" />
-                <span>{{ reportedIds.has(w.public_id) ? 'Reported' : 'Report' }}</span>
-              </button>
+              <div class="hv-star-actions">
+                <button
+                  type="button"
+                  class="hv-warmth-btn"
+                  :class="{ 'hv-warmth-btn--lit': warmedIds.has(w.public_id) }"
+                  :disabled="warmingId === w.public_id"
+                  :aria-pressed="warmedIds.has(w.public_id)"
+                  :title="warmedIds.has(w.public_id) ? 'Warmth sent' : 'Send warmth to this wish'"
+                  @click="onSendWarmth(w)"
+                >
+                  <Flame :size="13" aria-hidden="true" />
+                  <span>{{ warmedIds.has(w.public_id) ? 'Warmed' : 'Glow' }}</span>
+                  <strong v-if="w.warmth_count > 0">{{ w.warmth_count }}</strong>
+                </button>
+                <button
+                  type="button"
+                  class="hv-report-btn"
+                  :disabled="reportedIds.has(w.public_id)"
+                  :title="reportedIds.has(w.public_id) ? 'Already reported' : 'Report this wish'"
+                  @click="openReportModal(w)"
+                >
+                  <Flag :size="13" aria-hidden="true" />
+                  <span>{{ reportedIds.has(w.public_id) ? 'Reported' : 'Report' }}</span>
+                </button>
+              </div>
             </div>
           </li>
         </ul>
@@ -469,11 +512,55 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 
 .hv-star-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   color: var(--hv-ink-muted);
   font-size: var(--hv-text-xs);
+}
+
+.hv-star-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.hv-warmth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 28px;
+  padding: 0.1rem 0.6rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid rgba(255, 67, 16, 0.28);
+  background: rgba(255, 67, 16, 0.06);
+  color: var(--hv-accent-vermilion);
+  font-size: 0.72rem;
+  font-weight: 600;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.hv-warmth-btn:hover {
+  background: rgba(255, 67, 16, 0.14);
+}
+
+.hv-warmth-btn--lit {
+  background: var(--hv-accent-vermilion);
+  border-color: var(--hv-accent-vermilion);
+  color: #ffffff;
+}
+
+.hv-warmth-btn--lit:hover {
+  background: #e6390b;
+}
+
+.hv-warmth-btn strong {
+  font-family: var(--hv-font-mono);
+  font-size: 0.7rem;
 }
 
 .hv-report-btn {

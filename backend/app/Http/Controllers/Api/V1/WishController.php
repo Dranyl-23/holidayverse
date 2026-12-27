@@ -15,6 +15,7 @@ use App\Services\WorldConfigService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 final class WishController extends Controller
 {
@@ -31,6 +32,7 @@ final class WishController extends Controller
                 'public_id' => $w->public_id,
                 'content' => $w->content,
                 'display_alias' => $w->display_alias,
+                'warmth_count' => (int) ($w->warmth_count ?? 0),
                 'created_at' => $w->created_at?->toIso8601String() ?? '',
             ])
             ->values()
@@ -145,5 +147,54 @@ final class WishController extends Controller
             'visibility' => $wish->visibility->value,
             'created_at' => $wish->created_at?->toIso8601String() ?? '',
         ]);
+    }
+
+    public function warmth(
+        string $publicId,
+        Request $request,
+        SubmitterHashService $hasher,
+    ): JsonResponse {
+        $normalized = strtoupper(trim($publicId));
+        if (preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/', $normalized) !== 1) {
+            return ApiResponse::error('WISH_NOT_FOUND', 'Wish could not be found.', 404);
+        }
+
+        $wish = Wish::query()
+            ->publicApproved()
+            ->where('public_id', $normalized)
+            ->first();
+
+        if ($wish === null) {
+            return ApiResponse::error('WISH_NOT_FOUND', 'Wish could not be found.', 404);
+        }
+
+        $reactorHash = $hasher->hashForRequest($request);
+
+        /** @var array{count: int, added: bool} $outcome */
+        $outcome = DB::transaction(function () use ($wish, $reactorHash): array {
+            $inserted = DB::table('warmth_reactions')->insertOrIgnore([
+                'target_type' => 'wish',
+                'target_id' => $wish->id,
+                'reactor_hash' => $reactorHash,
+                'created_at' => now(),
+            ]);
+
+            if ($inserted > 0) {
+                Wish::query()->whereKey($wish->id)->increment('warmth_count');
+            }
+
+            $freshCount = (int) Wish::query()->whereKey($wish->id)->value('warmth_count');
+
+            return [
+                'count' => $freshCount,
+                'added' => $inserted > 0,
+            ];
+        });
+
+        return ApiResponse::success([
+            'public_id' => $wish->public_id,
+            'warmth_count' => $outcome['count'],
+            'already_warmed' => ! $outcome['added'],
+        ], [], $outcome['added'] ? 201 : 200);
     }
 }

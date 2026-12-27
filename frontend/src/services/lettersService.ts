@@ -61,18 +61,35 @@ export async function fetchRandomLetter(
 
 export async function fetchSharedLetter(
   publicId: string,
-  signal?: AbortSignal,
+  options?: AbortSignal | { token?: string | null; signal?: AbortSignal },
 ): Promise<PublishedLetter> {
   const safeId = encodeURIComponent(publicId.trim());
-  const result = await apiRequest(`/letters/${safeId}`, PublishedLetterSchema, { signal });
+  const signal =
+    options && typeof AbortSignal !== 'undefined' && options instanceof AbortSignal
+      ? options
+      : options && typeof options === 'object' && 'signal' in options
+        ? options.signal
+        : undefined;
+  const token =
+    options && typeof options === 'object' && 'token' in options && typeof options.token === 'string'
+      ? options.token.trim()
+      : '';
+
+  const headers = token ? { 'X-Letter-Token': token } : undefined;
+  const result = await apiRequest(`/letters/${safeId}`, PublishedLetterSchema, {
+    signal,
+    headers,
+  });
   return result.data;
 }
 
 export async function submitCustomLetter(payload: {
   category_slug: LetterCategorySlug;
   title: string;
+  recipient_name?: string;
   body: string;
   attribution?: string;
+  is_private?: boolean;
 }): Promise<SubmitLetterResult> {
   const result = await apiRequest('/letters', SubmitLetterResultSchema, {
     method: 'POST',
