@@ -345,8 +345,30 @@ final class Phase5DestinationsApiTest extends TestCase
         $this->assertTrue((bool) $lounge->json('data.guests.0.is_self'));
         $this->assertCount(2, $lounge->json('data.messages'));
 
-        // Three unique reporters auto-hide the cabin message
-        foreach (['203.0.113.51', '203.0.113.52', '203.0.113.53'] as $ip) {
+        // Three unique reporters auto-hide the cabin message (and 'other' requires a real explanation)
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.50'])
+            ->postJson('/api/v1/reports', [
+                'target_type' => 'cabin',
+                'target_public_id' => $chatPublicId,
+                'reason_code' => 'other',
+                'details' => 'hi',
+            ])->assertUnprocessable();
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.51'])
+            ->postJson('/api/v1/reports', [
+                'target_type' => 'cabin',
+                'target_public_id' => $chatPublicId,
+                'reason_code' => 'other',
+                'details' => '<b>Off-topic</b> spam message in cabin lounge',
+            ])->assertCreated();
+
+        $this->assertDatabaseHas('content_reports', [
+            'reportable_type' => 'cabin',
+            'reason_code' => 'other',
+            'details' => 'Off-topic spam message in cabin lounge',
+        ]);
+
+        foreach (['203.0.113.52', '203.0.113.53'] as $ip) {
             $this->withServerVariables(['REMOTE_ADDR' => $ip])
                 ->postJson('/api/v1/reports', [
                     'target_type' => 'cabin',

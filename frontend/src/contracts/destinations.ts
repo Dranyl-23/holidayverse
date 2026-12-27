@@ -104,6 +104,18 @@ export const PrivateMemorySchema = z.object({
 });
 export type PrivateMemory = z.infer<typeof PrivateMemorySchema>;
 
+export const REPORT_TARGET_TYPES = ['wish', 'kindness', 'memory', 'cabin'] as const;
+export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
+
+export const REPORT_REASON_CODES = [
+  'spam',
+  'harassment',
+  'inappropriate',
+  'personal_info',
+  'other',
+] as const;
+export type ReportReasonCode = (typeof REPORT_REASON_CODES)[number];
+
 export const ReportReceiptSchema = z.object({
   public_id: z.string().min(10),
   status: z.string(),

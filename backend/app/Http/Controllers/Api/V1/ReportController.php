@@ -40,6 +40,14 @@ final class ReportController extends Controller
             $cleanDetails = null;
         }
 
+        if ((string) $validated['reason_code'] === 'other' && mb_strlen((string) $cleanDetails) < 6) {
+            return ApiResponse::error(
+                'VALIDATION_ERROR',
+                'Please include a brief explanation (at least 6 characters) when choosing Something else.',
+                422,
+            );
+        }
+
         $targetModel = match ($targetType) {
             'wish' => Wish::query()->publicApproved()->where('public_id', $publicId)->first(),
             'kindness' => KindnessMessage::query()->approved()->where('public_id', $publicId)->first(),

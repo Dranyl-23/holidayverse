@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { BookHeart, Check, Copy, Lock, X } from '@lucide/vue';
+import { BookHeart, Check, Copy, Flag, Lock, X } from '@lucide/vue';
 import HvDateTimePicker from '@/components/ui/HvDateTimePicker.vue';
-import type { PrivateMemory, PublicMemory, SubmissionResult } from '@/contracts';
+import ReportContentModal, {
+  type ReportTargetDescriptor,
+} from '@/components/ui/ReportContentModal.vue';
+import type { PrivateMemory, PublicMemory, ReportReceipt, SubmissionResult } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
 import {
   fetchPrivateMemory,
@@ -40,6 +43,11 @@ const lookupToken = ref('');
 const lookupLoading = ref(false);
 const lookupError = ref<string | null>(null);
 const capsuleResult = ref<PrivateMemory | null>(null);
+
+// Community report modal
+const reportBanner = ref<string | null>(null);
+const reportTarget = ref<ReportTargetDescriptor | null>(null);
+const reportedIds = ref<Set<string>>(new Set());
 
 async function loadMemories(): Promise<void> {
   loading.value = true;
@@ -110,8 +118,27 @@ async function onUnlockCapsule(): Promise<void> {
   }
 }
 
+function openReportModal(item: PublicMemory): void {
+  if (reportedIds.value.has(item.public_id)) return;
+  reportBanner.value = null;
+  reportTarget.value = {
+    targetType: 'memory',
+    publicId: item.public_id,
+    itemLabel: 'Public Memory',
+    previewText: `${item.title} — ${item.body}`,
+  };
+}
+
+function onReportSubmitted(payload: { publicId: string; receipt: ReportReceipt }): void {
+  const next = new Set(reportedIds.value);
+  next.add(payload.publicId);
+  reportedIds.value = next;
+  reportTarget.value = null;
+  reportBanner.value = payload.receipt.message;
+}
+
 function onKeydown(ev: KeyboardEvent): void {
-  if (ev.key === 'Escape' && props.open) {
+  if (ev.key === 'Escape' && props.open && !reportTarget.value) {
     ev.stopPropagation();
     emit('close');
   }
@@ -121,7 +148,11 @@ watch(
   () => props.open,
   (isOpen) => {
     if (isOpen) {
+      reportBanner.value = null;
+      reportTarget.value = null;
       void loadMemories();
+    } else {
+      reportTarget.value = null;
     }
   },
   { immediate: true },
@@ -180,12 +211,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         </button>
       </div>
 
+      <p v-if="reportBanner" class="hv-notice" role="status">{{ reportBanner }}</p>
+
       <!-- Public Approved Recap Gallery -->
       <section v-if="tab === 'gallery'">
         <p v-if="loading" class="hv-muted">Opening the 2026 gallery…</p>
         <ul v-else class="hv-mem-grid">
           <li v-for="item in memories" :key="item.public_id" class="hv-mem-card">
-            <span class="hv-type-tag">{{ item.entry_type }}</span>
+            <div class="hv-mem-top">
+              <span class="hv-type-tag">{{ item.entry_type }}</span>
+              <button
+                type="button"
+                class="hv-report-btn"
+                :disabled="reportedIds.has(item.public_id)"
+                :title="reportedIds.has(item.public_id) ? 'Already reported' : 'Report this memory'"
+                @click="openReportModal(item)"
+              >
+                <Flag :size="12" aria-hidden="true" />
+                <span>{{ reportedIds.has(item.public_id) ? 'Reported' : 'Report' }}</span>
+              </button>
+            </div>
             <h3>{{ item.title }}</h3>
             <p>{{ item.body }}</p>
           </li>
@@ -289,6 +334,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         </button>
       </form>
     </article>
+
+    <ReportContentModal
+      :target="reportTarget"
+      @close="reportTarget = null"
+      @submitted="onReportSubmitted"
+    />
   </div>
 </template>
 
@@ -425,6 +476,39 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 .hv-mem-card p {
   font-size: var(--hv-text-sm);
   color: var(--hv-ink-body);
+}
+
+.hv-mem-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.hv-report-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 28px;
+  padding: 0.1rem 0.55rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid var(--hv-border-light);
+  background: transparent;
+  color: var(--hv-ink-muted);
+  font-size: 0.72rem;
+}
+
+.hv-report-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.hv-notice {
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--hv-radius-sm);
+  background: rgba(0, 96, 52, 0.08);
+  color: var(--hv-brand-green);
+  font-size: var(--hv-text-sm);
 }
 
 .hv-type-tag {

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Check, Copy, Flag, Lock, Star, X } from '@lucide/vue';
-import type { PrivateWish, PublicWish, SubmissionResult } from '@/contracts';
+import ReportContentModal, {
+  type ReportTargetDescriptor,
+} from '@/components/ui/ReportContentModal.vue';
+import type { PrivateWish, PublicWish, ReportReceipt, SubmissionResult } from '@/contracts';
 import {
   fetchPrivateWish,
   fetchPublicWishes,
-  submitContentReport,
   submitWish,
 } from '@/services/destinationsService';
 
@@ -42,6 +44,8 @@ const unlockedWish = ref<PrivateWish | null>(null);
 
 // Report status
 const reportBanner = ref<string | null>(null);
+const reportTarget = ref<ReportTargetDescriptor | null>(null);
+const reportedIds = ref<Set<string>>(new Set());
 
 async function loadWishes(targetPage = 1): Promise<void> {
   loading.value = true;
@@ -120,22 +124,27 @@ async function onLookupPrivate(): Promise<void> {
   }
 }
 
-async function onReportWish(publicId: string): Promise<void> {
+function openReportModal(wish: PublicWish): void {
+  if (reportedIds.value.has(wish.public_id)) return;
   reportBanner.value = null;
-  try {
-    const res = await submitContentReport({
-      target_type: 'wish',
-      target_public_id: publicId,
-      reason_code: 'inappropriate',
-    });
-    reportBanner.value = res.message;
-  } catch (err) {
-    reportBanner.value = err instanceof Error ? err.message : 'Unable to submit report.';
-  }
+  reportTarget.value = {
+    targetType: 'wish',
+    publicId: wish.public_id,
+    itemLabel: 'Public Wish',
+    previewText: wish.content,
+  };
+}
+
+function onReportSubmitted(payload: { publicId: string; receipt: ReportReceipt }): void {
+  const next = new Set(reportedIds.value);
+  next.add(payload.publicId);
+  reportedIds.value = next;
+  reportTarget.value = null;
+  reportBanner.value = payload.receipt.message;
 }
 
 function onKeydown(ev: KeyboardEvent): void {
-  if (ev.key === 'Escape' && props.open) {
+  if (ev.key === 'Escape' && props.open && !reportTarget.value) {
     ev.stopPropagation();
     emit('close');
   }
@@ -146,7 +155,10 @@ watch(
   (isOpen) => {
     if (isOpen) {
       reportBanner.value = null;
+      reportTarget.value = null;
       void loadWishes(1);
+    } else {
+      reportTarget.value = null;
     }
   },
   { immediate: true },
@@ -218,11 +230,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
               <button
                 type="button"
                 class="hv-report-btn"
-                title="Report inappropriate wish"
-                @click="onReportWish(w.public_id)"
+                :disabled="reportedIds.has(w.public_id)"
+                :title="reportedIds.has(w.public_id) ? 'Already reported' : 'Report this wish'"
+                @click="openReportModal(w)"
               >
                 <Flag :size="13" aria-hidden="true" />
-                <span>Report</span>
+                <span>{{ reportedIds.has(w.public_id) ? 'Reported' : 'Report' }}</span>
               </button>
             </div>
           </li>
@@ -314,6 +327,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         </button>
       </form>
     </article>
+
+    <ReportContentModal
+      :target="reportTarget"
+      @close="reportTarget = null"
+      @submitted="onReportSubmitted"
+    />
   </div>
 </template>
 
@@ -468,6 +487,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   background: transparent;
   color: var(--hv-ink-muted);
   font-size: 0.72rem;
+}
+
+.hv-report-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .hv-form-panel {

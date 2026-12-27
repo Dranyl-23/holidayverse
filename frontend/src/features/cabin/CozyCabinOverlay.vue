@@ -19,6 +19,9 @@ import {
 } from '@lucide/vue';
 import HvRangeSlider from '@/components/ui/HvRangeSlider.vue';
 import HvSelect, { type SelectOption } from '@/components/ui/HvSelect.vue';
+import ReportContentModal, {
+  type ReportTargetDescriptor,
+} from '@/components/ui/ReportContentModal.vue';
 import type {
   CabinAudioMix,
   CabinGuest,
@@ -26,6 +29,7 @@ import type {
   CabinMood,
   CabinReactionKey,
   CabinSeat,
+  ReportReceipt,
 } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
 import {
@@ -33,7 +37,6 @@ import {
   leaveCabinLounge,
   postCabinMessage,
   sendCabinHeartbeat,
-  submitContentReport,
 } from '@/services/destinationsService';
 import { ApiClientError } from '@/services/apiClient';
 
@@ -177,6 +180,7 @@ const loungeError = ref<string | null>(null);
 const loungeNotice = ref<string | null>(null);
 const savedProfileFlag = ref<boolean>(false);
 const reportedIds = ref<Set<string>>(new Set());
+const reportTarget = ref<ReportTargetDescriptor | null>(null);
 const chatFeedRef = ref<HTMLDivElement | null>(null);
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -374,22 +378,22 @@ async function onSendReaction(key: CabinReactionKey): Promise<void> {
   }
 }
 
-async function onReportMessage(publicId: string): Promise<void> {
-  if (reportedIds.value.has(publicId)) return;
-  try {
-    const receipt = await submitContentReport({
-      target_type: 'cabin',
-      target_public_id: publicId,
-      reason_code: 'inappropriate',
-    });
-    const next = new Set(reportedIds.value);
-    next.add(publicId);
-    reportedIds.value = next;
-    showTransientNotice(receipt.message);
-  } catch (err) {
-    loungeError.value =
-      err instanceof ApiClientError ? err.message : 'Could not report that message right now.';
-  }
+function openReportModal(msg: CabinMessage): void {
+  if (reportedIds.value.has(msg.public_id)) return;
+  reportTarget.value = {
+    targetType: 'cabin',
+    publicId: msg.public_id,
+    itemLabel: 'Cabin Message',
+    previewText: `${msg.display_name}: ${msg.body}`,
+  };
+}
+
+function onReportSubmitted(payload: { publicId: string; receipt: ReportReceipt }): void {
+  const next = new Set(reportedIds.value);
+  next.add(payload.publicId);
+  reportedIds.value = next;
+  reportTarget.value = null;
+  showTransientNotice(payload.receipt.message);
 }
 
 function formatMessageTime(iso: string): string {
@@ -417,7 +421,7 @@ function onClose(): void {
 }
 
 function onKeydown(ev: KeyboardEvent): void {
-  if (ev.key === 'Escape' && props.open) {
+  if (ev.key === 'Escape' && props.open && !reportTarget.value) {
     ev.stopPropagation();
     onClose();
   }
@@ -441,11 +445,13 @@ watch(
   () => props.open,
   (isOpen) => {
     if (isOpen) {
+      reportTarget.value = null;
       fireLevel.value = Math.round(props.initialMix.fire * 100);
       windLevel.value = Math.round(props.initialMix.wind * 100);
       chimesLevel.value = Math.round(props.initialMix.chimes * 100);
       void enterLounge();
     } else {
+      reportTarget.value = null;
       leaveLoungeQuietly();
     }
   },
@@ -669,7 +675,7 @@ onBeforeUnmount(() => {
                     :disabled="reportedIds.has(msg.public_id)"
                     :title="reportedIds.has(msg.public_id) ? 'Reported' : 'Report message'"
                     aria-label="Report this chat message"
-                    @click="onReportMessage(msg.public_id)"
+                    @click="openReportModal(msg)"
                   >
                     <Flag :size="12" aria-hidden="true" />
                   </button>
@@ -765,6 +771,12 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </article>
+
+    <ReportContentModal
+      :target="reportTarget"
+      @close="reportTarget = null"
+      @submitted="onReportSubmitted"
+    />
   </div>
 </template>
 

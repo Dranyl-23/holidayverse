@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Flag, HeartHandshake, Link2, X } from '@lucide/vue';
-import type { KindnessItem } from '@/contracts';
+import ReportContentModal, {
+  type ReportTargetDescriptor,
+} from '@/components/ui/ReportContentModal.vue';
+import type { KindnessItem, ReportReceipt } from '@/contracts';
 import {
   fetchKindnessWall,
-  submitContentReport,
   submitKindnessMessage,
 } from '@/services/destinationsService';
 
@@ -29,6 +31,8 @@ const replyParentId = ref<string | null>(null);
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 const statusBanner = ref<string | null>(null);
+const reportTarget = ref<ReportTargetDescriptor | null>(null);
+const reportedIds = ref<Set<string>>(new Set());
 
 async function loadWall(targetPage = 1): Promise<void> {
   loading.value = true;
@@ -85,22 +89,28 @@ async function onSubmitKindness(): Promise<void> {
   }
 }
 
-async function onReportItem(publicId: string): Promise<void> {
+function openReportModal(item: KindnessItem): void {
+  if (reportedIds.value.has(item.public_id)) return;
   statusBanner.value = null;
-  try {
-    const res = await submitContentReport({
-      target_type: 'kindness',
-      target_public_id: publicId,
-      reason_code: 'inappropriate',
-    });
-    statusBanner.value = res.message;
-  } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Unable to submit report.';
-  }
+  errorMessage.value = null;
+  reportTarget.value = {
+    targetType: 'kindness',
+    publicId: item.public_id,
+    itemLabel: 'Kindness Note',
+    previewText: item.content,
+  };
+}
+
+function onReportSubmitted(payload: { publicId: string; receipt: ReportReceipt }): void {
+  const next = new Set(reportedIds.value);
+  next.add(payload.publicId);
+  reportedIds.value = next;
+  reportTarget.value = null;
+  statusBanner.value = payload.receipt.message;
 }
 
 function onKeydown(ev: KeyboardEvent): void {
-  if (ev.key === 'Escape' && props.open) {
+  if (ev.key === 'Escape' && props.open && !reportTarget.value) {
     ev.stopPropagation();
     emit('close');
   }
@@ -112,7 +122,10 @@ watch(
     if (isOpen) {
       statusBanner.value = null;
       errorMessage.value = null;
+      reportTarget.value = null;
       void loadWall(1);
+    } else {
+      reportTarget.value = null;
     }
   },
   { immediate: true },
@@ -205,9 +218,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
                   <button
                     type="button"
                     class="hv-small-action"
-                    @click="onReportItem(item.public_id)"
+                    :disabled="reportedIds.has(item.public_id)"
+                    :title="reportedIds.has(item.public_id) ? 'Already reported' : 'Report this note'"
+                    @click="openReportModal(item)"
                   >
-                    <Flag :size="13" aria-hidden="true" /> Report
+                    <Flag :size="13" aria-hidden="true" />
+                    <span>{{ reportedIds.has(item.public_id) ? 'Reported' : 'Report' }}</span>
                   </button>
                 </div>
               </div>
@@ -233,6 +249,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         </section>
       </div>
     </article>
+
+    <ReportContentModal
+      :target="reportTarget"
+      @close="reportTarget = null"
+      @submitted="onReportSubmitted"
+    />
   </div>
 </template>
 
@@ -455,6 +477,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   background: var(--hv-bg-cream);
   color: var(--hv-ink-body);
   font-size: 0.72rem;
+}
+
+.hv-small-action:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .hv-chain-list {

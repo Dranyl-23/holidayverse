@@ -33,7 +33,9 @@ import {
   type PublicMemory,
   type PublicResolution,
   type PublicWish,
+  type ReportReasonCode,
   type ReportReceipt,
+  type ReportTargetType,
   type SubmissionResult,
 } from '@/contracts';
 import { apiRequest } from './apiClient';
@@ -154,9 +156,9 @@ export async function submitKindnessMessage(payload: {
 }
 
 export async function submitContentReport(payload: {
-  target_type: 'wish' | 'kindness' | 'memory' | 'cabin';
+  target_type: ReportTargetType;
   target_public_id: string;
-  reason_code: 'spam' | 'harassment' | 'inappropriate' | 'personal_info' | 'other';
+  reason_code: ReportReasonCode;
   details?: string;
 }): Promise<ReportReceipt> {
   const res = await apiRequest('/reports', ReportReceiptSchema, {
