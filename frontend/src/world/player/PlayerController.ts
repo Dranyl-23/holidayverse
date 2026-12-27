@@ -48,6 +48,7 @@ export class PlayerController {
   private seated = false;
   private standPosition: Vector3Like | null = null;
   private animationState: PlayerAnimationState = 'idle';
+  private lastHorizontalSpeed = 0;
 
   private readonly position: Vector3Like = { x: 0, y: 0, z: 10.5 };
   private readonly visualPosition: Vector3Like = { x: 0, y: 0, z: 10.5 };
@@ -156,6 +157,23 @@ export class PlayerController {
     return this.animationState;
   }
 
+  getAvatarDiagnostics(): {
+    state: PlayerAnimationState;
+    horizontalSpeed: number;
+    leftLegX: number;
+    rightLegX: number;
+    leftArmX: number;
+    rightArmX: number;
+    strideBlend: number;
+    bodyY: number;
+  } {
+    return {
+      state: this.animationState,
+      horizontalSpeed: Math.round(this.lastHorizontalSpeed * 100) / 100,
+      ...this.avatar.getAnimationDiagnostics(),
+    };
+  }
+
   /**
    * Frame-rate-independent fixed-timestep movement update.
    */
@@ -229,7 +247,8 @@ export class PlayerController {
     this.position.z = moveResult.position.z;
 
     const horizSpeed = Math.hypot(this.velocityX, this.velocityZ);
-    if (horizSpeed > 0.2) {
+    this.lastHorizontalSpeed = horizSpeed;
+    if (horizSpeed > 0.12) {
       const desiredYaw = Math.atan2(this.velocityX, this.velocityZ);
       const deltaYaw = shortestAngleDelta(this.facingYaw, desiredYaw);
       this.facingYaw += deltaYaw * Math.min(1, this.tuning.turnSpeed * fixedDt);
@@ -253,7 +272,9 @@ export class PlayerController {
       this.visualPosition.z,
     );
     this.avatar.root.rotation.y = this.visualYaw;
-    this.avatar.updateAnimation(dt, this.animationState, reducedMotion);
+    const speedRatio =
+      this.tuning.walkSpeed > 0 ? this.lastHorizontalSpeed / this.tuning.walkSpeed : 1;
+    this.avatar.updateAnimation(dt, this.animationState, reducedMotion, speedRatio);
   }
 
   dispose(): void {

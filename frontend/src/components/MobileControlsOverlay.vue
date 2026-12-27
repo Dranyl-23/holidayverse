@@ -115,6 +115,7 @@ function startLookInertia(): void {
 }
 
 function resetJoystick(): void {
+  detachWindowJoyListeners();
   joyPointerId = null;
   isJoyActive.value = false;
   isSprinting.value = false;
@@ -167,8 +168,31 @@ function onJoyZoneDown(ev: PointerEvent): void {
 
   joyPointerId = ev.pointerId;
   isJoyActive.value = true;
-  joyZoneEl.value.setPointerCapture(ev.pointerId);
+  try {
+    joyZoneEl.value.setPointerCapture(ev.pointerId);
+  } catch {
+    // Fallback window listeners handle drag seamlessly when pointer capture is unsupported
+  }
+  window.addEventListener('pointermove', onWindowJoyMove);
+  window.addEventListener('pointerup', onWindowJoyUp);
+  window.addEventListener('pointercancel', onWindowJoyUp);
   updateJoystickFromEvent(ev);
+}
+
+function detachWindowJoyListeners(): void {
+  window.removeEventListener('pointermove', onWindowJoyMove);
+  window.removeEventListener('pointerup', onWindowJoyUp);
+  window.removeEventListener('pointercancel', onWindowJoyUp);
+}
+
+function onWindowJoyMove(ev: PointerEvent): void {
+  if (ev.pointerId !== joyPointerId) return;
+  updateJoystickFromEvent(ev);
+}
+
+function onWindowJoyUp(ev: PointerEvent): void {
+  if (ev.pointerId !== joyPointerId) return;
+  resetJoystick();
 }
 
 function onJoyZoneMove(ev: PointerEvent): void {

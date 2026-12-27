@@ -213,6 +213,11 @@ async function mountWorld(): Promise<void> {
             (window as unknown as Record<string, unknown>).__HV_PROFILE__ = {
               getTelemetry: () => wm.getLatestTelemetry(),
               getMemory: () => wm.getMemorySnapshot(),
+              getAvatar: () => wm.getAvatarDiagnostics(),
+              getReducedMotion: () => worldStore.reducedMotion,
+              setReducedMotion: (reduced: boolean) => {
+                worldStore.setReducedMotion(reduced);
+              },
               setPreset: (preset: QualityPreset) => {
                 worldStore.setQualityPreset(preset);
               },

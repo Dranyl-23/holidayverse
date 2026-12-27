@@ -603,6 +603,10 @@ export class WorldManager {
     };
   }
 
+  getAvatarDiagnostics(): ReturnType<PlayerController['getAvatarDiagnostics']> {
+    return this.playerController.getAvatarDiagnostics();
+  }
+
   getLatestTelemetry(): WorldTelemetry | null {
     return this.latestTelemetry;
   }

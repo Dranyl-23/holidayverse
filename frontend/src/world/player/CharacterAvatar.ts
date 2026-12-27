@@ -162,43 +162,44 @@ export class CharacterAvatar {
     this.bodyPivot.add(this.leftLeg, this.rightLeg);
 
     // Tailored flared winter wool coat + belt & brass buckle + plush hem trim
+    // Slightly raised tailored hem (y = 0.68) keeps boots, cuffs, and walking stride clearly visible from behind
     const torso = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.23, 0.37, 0.78, 22)),
+      this.tracker.trackGeometry(new THREE.CylinderGeometry(0.225, 0.325, 0.68, 22)),
       coatMat,
     );
-    torso.position.y = 0.97;
+    torso.position.y = 1.02;
     torso.castShadow = true;
     this.bodyPivot.add(torso);
 
     const coatHem = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.TorusGeometry(0.365, 0.042, 10, 28)),
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.322, 0.038, 10, 28)),
       furTrimMat,
     );
     coatHem.rotation.x = Math.PI / 2;
-    coatHem.position.y = 0.6;
+    coatHem.position.y = 0.685;
     this.bodyPivot.add(coatHem);
 
     const belt = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.TorusGeometry(0.295, 0.036, 10, 24)),
+      this.tracker.trackGeometry(new THREE.TorusGeometry(0.278, 0.034, 10, 24)),
       bootMat,
     );
     belt.rotation.x = Math.PI / 2;
-    belt.position.y = 0.94;
+    belt.position.y = 0.96;
     this.bodyPivot.add(belt);
 
     const buckle = new THREE.Mesh(
-      this.tracker.trackGeometry(new THREE.BoxGeometry(0.1, 0.09, 0.06)),
+      this.tracker.trackGeometry(new THREE.BoxGeometry(0.096, 0.086, 0.056)),
       brassMat,
     );
-    buckle.position.set(0, 0.94, 0.305);
+    buckle.position.set(0, 0.96, 0.285);
     this.bodyPivot.add(buckle);
 
     // Subtle brushed-brass wool coat buttons down the upper front placket
-    const buttonGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.024, 10, 8));
+    const buttonGeo = this.tracker.trackGeometry(new THREE.SphereGeometry(0.023, 10, 8));
     for (const [by, bz] of [
-      [1.19, 0.255],
-      [1.08, 0.278],
-      [0.8, 0.325],
+      [1.21, 0.246],
+      [1.1, 0.264],
+      [0.83, 0.298],
     ] as const) {
       const btn = new THREE.Mesh(buttonGeo, brassMat);
       btn.scale.set(1, 1, 0.55);
@@ -459,50 +460,43 @@ export class CharacterAvatar {
     this.tracker.trackObject(this.root);
   }
 
-  updateAnimation(dt: number, state: PlayerAnimationState, reducedMotion: boolean): void {
-    const smooth = 1 - Math.exp(-12 * Math.min(dt, 0.05));
+  updateAnimation(
+    dt: number,
+    state: PlayerAnimationState,
+    reducedMotion: boolean,
+    speedRatio = 1,
+  ): void {
+    const clampedDt = Math.max(0, Math.min(dt, 0.05));
+    const smooth = 1 - Math.exp(-14 * clampedDt);
+    const clampedSpeed = Math.max(0.45, Math.min(1.4, speedRatio));
+
+    this.animClock += clampedDt;
 
     if (reducedMotion) {
-      if (state === 'sit') {
-        this.leftLeg.rotation.x = -1.42;
-        this.rightLeg.rotation.x = -1.42;
-        this.leftLeg.position.y = this.legBaseY;
-        this.rightLeg.position.y = this.legBaseY;
-        this.leftArm.rotation.x = -0.42;
-        this.rightArm.rotation.x = -0.34;
-        this.bodyPivot.position.y = 0.02;
-      } else {
-        this.leftLeg.rotation.x = 0;
-        this.rightLeg.rotation.x = 0;
-        this.leftLeg.position.y = this.legBaseY;
-        this.rightLeg.position.y = this.legBaseY;
-        this.leftArm.rotation.x = -0.18;
-        this.rightArm.rotation.x = state === 'interact' ? -0.6 : 0;
-        this.bodyPivot.position.y = 0;
-      }
-      this.headGroup.rotation.set(0, 0, 0);
-      this.leftEyeGroup.scale.y = 1;
-      this.rightEyeGroup.scale.y = 1;
+      // Gentle Motion keeps steady lantern glow, zero eye/head jitter, and zero vertical body bounce,
+      // while ALWAYS preserving clear, smooth leg & arm walking/running stride so the traveler never slides.
       this.handLanternLight.intensity = 2.6;
-      return;
-    }
-
-    this.animClock += dt;
-    this.handLanternLight.intensity = 2.6 + Math.sin(this.animClock * 4.2) * 0.25;
-
-    // Natural eye blink every ~3.4–4.8 seconds
-    const blinkDuration = 0.16;
-    const blinkElapsed = this.animClock - this.nextBlinkAt;
-    if (blinkElapsed >= 0 && blinkElapsed < blinkDuration) {
-      const t = blinkElapsed / blinkDuration;
-      const eyeScaleY = 1 - Math.sin(t * Math.PI) * 0.9;
-      this.leftEyeGroup.scale.y = eyeScaleY;
-      this.rightEyeGroup.scale.y = eyeScaleY;
-    } else {
       this.leftEyeGroup.scale.y = 1;
       this.rightEyeGroup.scale.y = 1;
-      if (blinkElapsed >= blinkDuration) {
-        this.nextBlinkAt = this.animClock + 3.4 + ((this.animClock * 1.37) % 1.5);
+      this.headGroup.rotation.set(0, 0, 0);
+      this.bodyPivot.rotation.set(0, 0, 0);
+    } else {
+      this.handLanternLight.intensity = 2.6 + Math.sin(this.animClock * 4.2) * 0.25;
+
+      // Natural eye blink every ~3.4–4.8 seconds
+      const blinkDuration = 0.16;
+      const blinkElapsed = this.animClock - this.nextBlinkAt;
+      if (blinkElapsed >= 0 && blinkElapsed < blinkDuration) {
+        const t = blinkElapsed / blinkDuration;
+        const eyeScaleY = 1 - Math.sin(t * Math.PI) * 0.9;
+        this.leftEyeGroup.scale.y = eyeScaleY;
+        this.rightEyeGroup.scale.y = eyeScaleY;
+      } else {
+        this.leftEyeGroup.scale.y = 1;
+        this.rightEyeGroup.scale.y = 1;
+        if (blinkElapsed >= blinkDuration) {
+          this.nextBlinkAt = this.animClock + 3.4 + ((this.animClock * 1.37) % 1.5);
+        }
       }
     }
 
@@ -514,12 +508,19 @@ export class CharacterAvatar {
       this.rightLeg.position.y += (this.legBaseY - this.rightLeg.position.y) * smooth;
       this.leftArm.rotation.x += (-0.42 - this.leftArm.rotation.x) * smooth;
       this.rightArm.rotation.x += (-0.34 - this.rightArm.rotation.x) * smooth;
-      const seatBob = 0.02 + Math.sin(this.animClock * 1.9) * 0.008;
-      this.bodyPivot.position.y += (seatBob - this.bodyPivot.position.y) * smooth;
-      this.scarfTail.rotation.x += (0.06 + Math.sin(this.animClock * 1.4) * 0.04 - this.scarfTail.rotation.x) * smooth;
-      this.headGroup.rotation.y += (Math.sin(this.animClock * 0.65) * 0.14 - this.headGroup.rotation.y) * smooth;
-      this.headGroup.rotation.z += (Math.sin(this.animClock * 0.5) * 0.03 - this.headGroup.rotation.z) * smooth;
-      this.headGroup.rotation.x += (-0.06 + Math.sin(this.animClock * 0.9) * 0.02 - this.headGroup.rotation.x) * smooth;
+      if (reducedMotion) {
+        this.bodyPivot.position.y = 0.02;
+        this.scarfTail.rotation.x = 0.06;
+      } else {
+        const seatBob = 0.02 + Math.sin(this.animClock * 1.9) * 0.008;
+        this.bodyPivot.position.y += (seatBob - this.bodyPivot.position.y) * smooth;
+        this.bodyPivot.rotation.x += (0 - this.bodyPivot.rotation.x) * smooth;
+        this.bodyPivot.rotation.z += (0 - this.bodyPivot.rotation.z) * smooth;
+        this.scarfTail.rotation.x += (0.06 + Math.sin(this.animClock * 1.4) * 0.04 - this.scarfTail.rotation.x) * smooth;
+        this.headGroup.rotation.y += (Math.sin(this.animClock * 0.65) * 0.14 - this.headGroup.rotation.y) * smooth;
+        this.headGroup.rotation.z += (Math.sin(this.animClock * 0.5) * 0.03 - this.headGroup.rotation.z) * smooth;
+        this.headGroup.rotation.x += (-0.06 + Math.sin(this.animClock * 0.9) * 0.02 - this.headGroup.rotation.x) * smooth;
+      }
       return;
     }
 
@@ -528,15 +529,35 @@ export class CharacterAvatar {
     this.strideBlend += (targetBlend - this.strideBlend) * smooth;
 
     if (isMoving || this.strideBlend > 0.015) {
-      const freq = state === 'run' ? 10.6 : 7.4;
-      const swing = state === 'run' ? 0.58 : 0.42;
-      this.stridePhase += dt * freq;
+      const baseFreq = reducedMotion
+        ? state === 'run'
+          ? 9.2
+          : 6.8
+        : state === 'run'
+          ? 11.4
+          : 8.4;
+      const freq = baseFreq * (state === 'run' ? 1 : 0.72 + 0.28 * clampedSpeed);
+      const swing = reducedMotion
+        ? state === 'run'
+          ? 0.68
+          : 0.5
+        : state === 'run'
+          ? 0.82
+          : 0.62;
+
+      this.stridePhase += clampedDt * freq;
 
       const s = Math.sin(this.stridePhase);
-      // Negative rotation.x swings the leg forward (+Z); lift the forward-swinging foot cleanly above cobblestones
+      // Negative rotation.x swings the leg forward (+Z); lift the forward-swinging boot cleanly above snow/cobble
       const leftTargetRot = -s * swing * this.strideBlend;
       const rightTargetRot = s * swing * this.strideBlend;
-      const liftAmp = state === 'run' ? 0.075 : 0.052;
+      const liftAmp = reducedMotion
+        ? state === 'run'
+          ? 0.062
+          : 0.046
+        : state === 'run'
+          ? 0.092
+          : 0.068;
       const leftLift = Math.max(0, s) * liftAmp * this.strideBlend;
       const rightLift = Math.max(0, -s) * liftAmp * this.strideBlend;
 
@@ -545,32 +566,50 @@ export class CharacterAvatar {
       this.leftLeg.position.y += (this.legBaseY + leftLift - this.leftLeg.position.y) * smooth;
       this.rightLeg.position.y += (this.legBaseY + rightLift - this.rightLeg.position.y) * smooth;
 
-      // Natural contralateral arm swing (lantern hand kept gently steadier)
-      const leftArmTarget = -0.2 + s * swing * 0.36 * this.strideBlend;
-      const rightArmTarget = -s * swing * 0.78 * this.strideBlend;
+      // Natural contralateral arm swing (lantern hand steadier, free hand swings clearly)
+      const leftArmTarget = -0.18 + s * swing * 0.44 * this.strideBlend;
+      const rightArmTarget = -s * swing * 0.86 * this.strideBlend;
       this.leftArm.rotation.x += (leftArmTarget - this.leftArm.rotation.x) * smooth;
       this.rightArm.rotation.x += (rightArmTarget - this.rightArm.rotation.x) * smooth;
 
-      // C-infinity smooth stride bob (zero V-cusp snap at step crossings)
-      const bobAmp = state === 'run' ? 0.058 : 0.032;
-      const smoothBob = ((1 - Math.cos(this.stridePhase * 2)) * 0.5) * bobAmp * this.strideBlend;
-      this.bodyPivot.position.y += (smoothBob - this.bodyPivot.position.y) * smooth;
+      if (reducedMotion) {
+        // Zero vertical bounce or sway for vestibular comfort
+        this.bodyPivot.position.y = 0;
+        this.scarfTail.rotation.x += (0.18 * this.strideBlend - this.scarfTail.rotation.x) * smooth;
+      } else {
+        // C-infinity smooth stride bob + subtle weight shift & athletic lean when sprinting
+        const bobAmp = state === 'run' ? 0.062 : 0.036;
+        const smoothBob = ((1 - Math.cos(this.stridePhase * 2)) * 0.5) * bobAmp * this.strideBlend;
+        this.bodyPivot.position.y += (smoothBob - this.bodyPivot.position.y) * smooth;
 
-      this.scarfTail.rotation.x +=
-        (0.24 * this.strideBlend + Math.sin(this.stridePhase) * 0.12 * this.strideBlend - this.scarfTail.rotation.x) *
-        smooth;
-      this.headGroup.rotation.y += (s * 0.035 * this.strideBlend - this.headGroup.rotation.y) * smooth;
-      this.headGroup.rotation.z += (s * 0.02 * this.strideBlend - this.headGroup.rotation.z) * smooth;
-      this.headGroup.rotation.x += (0.03 * this.strideBlend - this.headGroup.rotation.x) * smooth;
+        const leanTarget = (state === 'run' ? 0.075 : 0.03) * this.strideBlend;
+        const swayTarget = s * (state === 'run' ? 0.048 : 0.032) * this.strideBlend;
+        this.bodyPivot.rotation.x += (leanTarget - this.bodyPivot.rotation.x) * smooth;
+        this.bodyPivot.rotation.z += (swayTarget - this.bodyPivot.rotation.z) * smooth;
+
+        this.scarfTail.rotation.x +=
+          (0.28 * this.strideBlend + Math.sin(this.stridePhase) * 0.14 * this.strideBlend - this.scarfTail.rotation.x) *
+          smooth;
+        this.headGroup.rotation.y += (s * 0.04 * this.strideBlend - this.headGroup.rotation.y) * smooth;
+        this.headGroup.rotation.z += (-s * 0.022 * this.strideBlend - this.headGroup.rotation.z) * smooth;
+        this.headGroup.rotation.x += (0.03 * this.strideBlend - this.headGroup.rotation.x) * smooth;
+      }
     } else if (state === 'interact') {
       this.leftLeg.rotation.x += (0 - this.leftLeg.rotation.x) * smooth;
       this.rightLeg.rotation.x += (0 - this.rightLeg.rotation.x) * smooth;
       this.leftLeg.position.y += (this.legBaseY - this.leftLeg.position.y) * smooth;
       this.rightLeg.position.y += (this.legBaseY - this.rightLeg.position.y) * smooth;
       this.leftArm.rotation.x += (-0.22 - this.leftArm.rotation.x) * smooth;
-      this.rightArm.rotation.x += (-0.82 + Math.sin(this.animClock * 4.5) * 0.12 - this.rightArm.rotation.x) * smooth;
-      this.bodyPivot.position.y += (Math.sin(this.animClock * 2.2) * 0.012 - this.bodyPivot.position.y) * smooth;
-      this.headGroup.rotation.set(-0.04, 0, Math.sin(this.animClock * 2.1) * 0.03);
+      if (reducedMotion) {
+        this.rightArm.rotation.x += (-0.65 - this.rightArm.rotation.x) * smooth;
+        this.bodyPivot.position.y = 0;
+      } else {
+        this.rightArm.rotation.x += (-0.82 + Math.sin(this.animClock * 4.5) * 0.12 - this.rightArm.rotation.x) * smooth;
+        this.bodyPivot.position.y += (Math.sin(this.animClock * 2.2) * 0.012 - this.bodyPivot.position.y) * smooth;
+        this.bodyPivot.rotation.x += (0 - this.bodyPivot.rotation.x) * smooth;
+        this.bodyPivot.rotation.z += (0 - this.bodyPivot.rotation.z) * smooth;
+        this.headGroup.rotation.set(-0.04, 0, Math.sin(this.animClock * 2.1) * 0.03);
+      }
     } else {
       this.leftLeg.rotation.x += (0 - this.leftLeg.rotation.x) * smooth;
       this.rightLeg.rotation.x += (0 - this.rightLeg.rotation.x) * smooth;
@@ -578,12 +617,37 @@ export class CharacterAvatar {
       this.rightLeg.position.y += (this.legBaseY - this.rightLeg.position.y) * smooth;
       this.leftArm.rotation.x += (-0.18 - this.leftArm.rotation.x) * smooth;
       this.rightArm.rotation.x += (0 - this.rightArm.rotation.x) * smooth;
-      this.bodyPivot.position.y += (Math.sin(this.animClock * 2.1) * 0.012 - this.bodyPivot.position.y) * smooth;
-      this.scarfTail.rotation.x += (0.08 + Math.sin(this.animClock * 1.6) * 0.045 - this.scarfTail.rotation.x) * smooth;
-      this.headGroup.rotation.y += (Math.sin(this.animClock * 0.75) * 0.08 - this.headGroup.rotation.y) * smooth;
-      this.headGroup.rotation.z += (Math.sin(this.animClock * 0.55) * 0.025 - this.headGroup.rotation.z) * smooth;
-      this.headGroup.rotation.x += (Math.sin(this.animClock * 1.1) * 0.02 - this.headGroup.rotation.x) * smooth;
+      if (reducedMotion) {
+        this.bodyPivot.position.y = 0;
+        this.scarfTail.rotation.x += (0.06 - this.scarfTail.rotation.x) * smooth;
+      } else {
+        this.bodyPivot.position.y += (Math.sin(this.animClock * 2.1) * 0.012 - this.bodyPivot.position.y) * smooth;
+        this.bodyPivot.rotation.x += (0 - this.bodyPivot.rotation.x) * smooth;
+        this.bodyPivot.rotation.z += (0 - this.bodyPivot.rotation.z) * smooth;
+        this.scarfTail.rotation.x += (0.08 + Math.sin(this.animClock * 1.6) * 0.045 - this.scarfTail.rotation.x) * smooth;
+        this.headGroup.rotation.y += (Math.sin(this.animClock * 0.75) * 0.08 - this.headGroup.rotation.y) * smooth;
+        this.headGroup.rotation.z += (Math.sin(this.animClock * 0.55) * 0.025 - this.headGroup.rotation.z) * smooth;
+        this.headGroup.rotation.x += (Math.sin(this.animClock * 1.1) * 0.02 - this.headGroup.rotation.x) * smooth;
+      }
     }
+  }
+
+  getAnimationDiagnostics(): {
+    leftLegX: number;
+    rightLegX: number;
+    leftArmX: number;
+    rightArmX: number;
+    strideBlend: number;
+    bodyY: number;
+  } {
+    return {
+      leftLegX: Math.round(this.leftLeg.rotation.x * 1000) / 1000,
+      rightLegX: Math.round(this.rightLeg.rotation.x * 1000) / 1000,
+      leftArmX: Math.round(this.leftArm.rotation.x * 1000) / 1000,
+      rightArmX: Math.round(this.rightArm.rotation.x * 1000) / 1000,
+      strideBlend: Math.round(this.strideBlend * 1000) / 1000,
+      bodyY: Math.round(this.bodyPivot.position.y * 1000) / 1000,
+    };
   }
 
   dispose(): void {
