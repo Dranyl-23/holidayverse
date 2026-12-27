@@ -1230,9 +1230,12 @@ onBeforeUnmount(() => {
 }
 
 .hv-picker-lead {
-  flex: 1 1 260px;
   font-size: var(--hv-text-sm);
   color: var(--hv-ink-body);
+}
+
+.hv-surprise-row .hv-picker-lead {
+  flex: 1 1 260px;
 }
 
 .hv-cat-grid {
