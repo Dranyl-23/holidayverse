@@ -9,7 +9,9 @@ import {
   Download,
   ExternalLink,
   MailOpen,
+  PenLine,
   RefreshCw,
+  Send,
   Share2,
   Sparkles,
   X,
@@ -31,7 +33,11 @@ import {
   toggleSaveLetterLocally,
   type SavedLetterEntry,
 } from '@/features/letters/localSavedLetters';
-import { fetchLetterCategories, fetchRandomLetter } from '@/services/lettersService';
+import {
+  fetchLetterCategories,
+  fetchRandomLetter,
+  submitCustomLetter,
+} from '@/services/lettersService';
 
 const props = defineProps<{
   open: boolean;
@@ -51,9 +57,18 @@ const categoriesLoading = ref(false);
 const categoriesError = ref<string | null>(null);
 const letterFetching = ref(false);
 
-const activeTab = ref<'browse' | 'saved'>('browse');
+const activeTab = ref<'browse' | 'write' | 'saved'>('browse');
 const savedLetters = ref<SavedLetterEntry[]>([]);
 const recentIds = ref<string[]>([]);
+
+// Custom visitor letter composer state
+const composeCategory = ref<LetterCategorySlug>('christmas-greetings');
+const composeTitle = ref('');
+const composeBody = ref('');
+const composeAttribution = ref('');
+const composeSubmitting = ref(false);
+const composeError = ref<string | null>(null);
+const composeNotice = ref<string | null>(null);
 
 // Progressive text reveal & GSAP animation state
 const revealedParagraphCount = ref(0);
@@ -355,6 +370,58 @@ function openSavedLetter(entry: SavedLetterEntry): void {
   void nextTick(() => animateLetterSheetEntrance());
 }
 
+async function onSubmitCustomLetter(): Promise<void> {
+  composeError.value = null;
+  composeNotice.value = null;
+
+  const title = composeTitle.value.trim();
+  const body = composeBody.value.trim();
+  if (title.length < 4) {
+    composeError.value = 'Please give your letter a title of at least 4 characters.';
+    return;
+  }
+  if (body.length < 20) {
+    composeError.value = 'Please write at least 20 characters for your letter message.';
+    return;
+  }
+
+  composeSubmitting.value = true;
+  try {
+    const res = await submitCustomLetter({
+      category_slug: composeCategory.value,
+      title,
+      body,
+      attribution: composeAttribution.value.trim() || undefined,
+    });
+
+    composeTitle.value = '';
+    composeBody.value = '';
+    composeAttribution.value = '';
+
+    // Refresh category counts so the new letter is reflected immediately
+    void loadCategories();
+
+    if (res.letter) {
+      isCurrentSaved.value = isLetterSavedLocally(res.letter.public_id);
+      shareFeedback.value = res.message;
+      dispatch({ type: 'LETTER_LOADED', letter: res.letter, notice: null });
+      dispatch({ type: 'ENVELOPE_OPENED' });
+      revealedParagraphCount.value = paragraphs.value.length;
+      dispatch({ type: 'SHOW_FULL_NOW' });
+      dispatch({ type: 'ENABLE_ACTIONS' });
+      await nextTick();
+      animateLetterSheetEntrance();
+    } else {
+      composeNotice.value = res.message;
+    }
+  } catch (err) {
+    composeError.value =
+      err instanceof Error ? err.message : 'Unable to seal your letter right now. Please try again.';
+  } finally {
+    composeSubmitting.value = false;
+  }
+}
+
 function onToggleSave(): void {
   const letter = machine.value.currentLetter;
   if (!letter) return;
@@ -588,6 +655,17 @@ onBeforeUnmount(() => {
               type="button"
               role="tab"
               class="hv-tab-btn"
+              :class="{ 'hv-tab-btn--active': activeTab === 'write' }"
+              :aria-selected="activeTab === 'write'"
+              @click="activeTab = 'write'"
+            >
+              <PenLine :size="14" aria-hidden="true" />
+              <span>Write a Letter</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="hv-tab-btn"
               :class="{ 'hv-tab-btn--active': activeTab === 'saved' }"
               :aria-selected="activeTab === 'saved'"
               @click="activeTab = 'saved'"
@@ -660,6 +738,81 @@ onBeforeUnmount(() => {
               </li>
             </ul>
           </div>
+
+          <!-- Write a Custom Letter Tab -->
+          <form
+            v-else-if="activeTab === 'write'"
+            class="hv-compose-panel"
+            @submit.prevent="onSubmitCustomLetter"
+          >
+            <p class="hv-picker-lead">
+              Leave a heartfelt holiday letter for another village visitor who might need your
+              words tonight. Once sealed, you can also share its card link or save it as an image.
+            </p>
+
+            <div class="hv-compose-field">
+              <span class="hv-compose-label">Choose a Letter Theme</span>
+              <div class="hv-compose-themes" role="group" aria-label="Choose a theme for your letter">
+                <button
+                  v-for="cat in categories"
+                  :key="cat.slug"
+                  type="button"
+                  class="hv-theme-chip"
+                  :class="{ 'hv-theme-chip--active': composeCategory === cat.slug }"
+                  @click="composeCategory = cat.slug"
+                >
+                  {{ cat.name }}
+                </button>
+              </div>
+            </div>
+
+            <label class="hv-compose-field">
+              <span class="hv-compose-label">Letter Title</span>
+              <input
+                v-model="composeTitle"
+                type="text"
+                maxlength="120"
+                placeholder="e.g., For Anyone Still Finding Their Way"
+              >
+            </label>
+
+            <label class="hv-compose-field">
+              <div class="hv-compose-label-row">
+                <span class="hv-compose-label">Your Letter</span>
+                <span class="hv-char-count">{{ composeBody.trim().length }} / 1600</span>
+              </div>
+              <textarea
+                v-model="composeBody"
+                rows="5"
+                maxlength="1600"
+                placeholder="Write something warm, encouraging, or kind for the next visitor who opens this envelope…"
+              />
+            </label>
+
+            <label class="hv-compose-field">
+              <span class="hv-compose-label">Sign-Off / Pen Name (Optional)</span>
+              <input
+                v-model="composeAttribution"
+                type="text"
+                maxlength="60"
+                placeholder="e.g., A Friend from Manila (leave blank for A Fellow Village Traveler)"
+              >
+            </label>
+
+            <p v-if="composeError" class="hv-alert hv-alert--error" role="alert">
+              {{ composeError }}
+            </p>
+            <p v-if="composeNotice" class="hv-share-banner" role="status">
+              {{ composeNotice }}
+            </p>
+
+            <div class="hv-compose-actions">
+              <button type="submit" class="hv-primary-pill" :disabled="composeSubmitting">
+                <Send :size="15" aria-hidden="true" />
+                <span>{{ composeSubmitting ? 'Sealing Letter…' : 'Seal & Place on Desk' }}</span>
+              </button>
+            </div>
+          </form>
 
           <!-- Saved Locally Tab -->
           <div v-else class="hv-saved-panel">
@@ -1045,6 +1198,9 @@ onBeforeUnmount(() => {
 }
 
 .hv-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   min-height: 40px;
   padding: 0.4rem 1rem;
   border-radius: var(--hv-radius-pill);
@@ -1182,6 +1338,84 @@ onBeforeUnmount(() => {
   font-size: var(--hv-text-xs);
   font-weight: 700;
   color: var(--hv-brand-green);
+}
+
+/* Custom Letter Composer */
+.hv-compose-panel {
+  background: var(--hv-bg-white);
+  border: 1px solid var(--hv-border-light);
+  border-radius: var(--hv-radius-md);
+  padding: clamp(1rem, 2.5vw, 1.4rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.hv-compose-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.hv-compose-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.hv-compose-label {
+  font-size: var(--hv-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--hv-brand-green);
+}
+
+.hv-char-count {
+  font-family: var(--hv-font-mono);
+  font-size: 0.72rem;
+  color: var(--hv-ink-muted);
+}
+
+.hv-compose-themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.hv-theme-chip {
+  min-height: 36px;
+  padding: 0.3rem 0.8rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  color: var(--hv-ink-body);
+  font-size: var(--hv-text-xs);
+  font-weight: 600;
+}
+
+.hv-theme-chip--active {
+  background: var(--hv-brand-green);
+  border-color: var(--hv-brand-green);
+  color: #ffffff;
+}
+
+.hv-compose-panel input[type='text'],
+.hv-compose-panel textarea {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--hv-radius-sm);
+  border: 1px solid var(--hv-border-light);
+  background: var(--hv-bg-cream);
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-primary);
+}
+
+.hv-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.2rem;
 }
 
 /* Reading Experience */

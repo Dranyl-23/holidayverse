@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Api\V1;
 
 use App\Enums\ModerationStatus;
+use App\Models\CabinMessage;
 use App\Models\KindnessMessage;
 use App\Models\Memory;
 use App\Models\Wish;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Database\Seeders\LettersSeeder;
 use Database\Seeders\Phase5DestinationsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -94,6 +96,20 @@ final class Phase5DestinationsApiTest extends TestCase
         $this->assertStringNotContainsString('<script>', $stored->content);
         $this->assertSame('Tester', $stored->display_alias);
 
+        // Clean sincere public wish auto-publishes immediately so visitors see it right away
+        $cleanPublic = $this->postJson('/api/v1/wishes', [
+            'content' => 'Wishing everyone warmth, health, and bright mornings in 2027.',
+            'display_alias' => 'Snow Friend',
+            'visibility' => 'public',
+        ])->assertCreated();
+
+        $cleanPublicId = $cleanPublic->json('data.public_id');
+        $this->assertSame('approved', $cleanPublic->json('data.moderation_status'));
+
+        $updatedFeed = $this->getJson('/api/v1/wishes')->assertOk();
+        $updatedIds = collect($updatedFeed->json('data'))->pluck('public_id')->all();
+        $this->assertContains($cleanPublicId, $updatedIds);
+
         // Private wish receives one-time token; unauthorized fetches must return 403
         $privateSubmit = $this->postJson('/api/v1/wishes', [
             'content' => 'My secret 2027 personal wish.',
@@ -125,11 +141,25 @@ final class Phase5DestinationsApiTest extends TestCase
 
         $targetPublicId = '01JFV2026KND00000000000003';
 
-        // Submit chain reply -> stored as pending
-        $this->postJson('/api/v1/kindness', [
+        // Clean chain reply auto-publishes immediately and appears inside parent's chain_replies
+        $cleanChain = $this->postJson('/api/v1/kindness', [
             'message_type' => 'chain',
             'content' => 'Adding another link of gratitude to the chain!',
             'parent_public_id' => $targetPublicId,
+        ])->assertCreated();
+        $cleanChain->assertJsonPath('data.moderation_status', 'approved');
+        $cleanChainId = $cleanChain->json('data.public_id');
+
+        $wallAfter = $this->getJson('/api/v1/kindness')->assertOk();
+        $parentRow = collect($wallAfter->json('data'))->firstWhere('public_id', $targetPublicId);
+        $this->assertIsArray($parentRow);
+        $replyIds = collect($parentRow['chain_replies'] ?? [])->pluck('public_id')->all();
+        $this->assertContains($cleanChainId, $replyIds);
+
+        // Suspicious/spam link submission is still held as pending
+        $this->postJson('/api/v1/kindness', [
+            'message_type' => 'gratitude',
+            'content' => 'Visit https://spam.example.com for free holiday coins now!',
         ])->assertCreated()
             ->assertJsonPath('data.moderation_status', 'pending');
 
@@ -228,5 +258,112 @@ final class Phase5DestinationsApiTest extends TestCase
             Carbon::setTestNow();
             CarbonImmutable::setTestNow();
         }
+    }
+
+    public function test_visitors_can_submit_custom_letters_with_content_safety_screening(): void
+    {
+        $this->seed(LettersSeeder::class);
+
+        $clean = $this->postJson('/api/v1/letters', [
+            'category_slug' => 'new-beginnings',
+            'title' => 'A Warm Note for Next Winter',
+            'body' => 'Take a deep breath tonight. You made it through harder days than you remember, and warmer mornings are already on their way.',
+            'attribution' => 'A Friend in Manila',
+        ])->assertCreated();
+
+        $clean->assertJsonPath('data.status', 'published');
+        $letterId = (string) $clean->json('data.public_id');
+        $this->assertNotSame('', $letterId);
+        $this->assertSame('A Warm Note for Next Winter', $clean->json('data.letter.title'));
+
+        // Published custom letter is immediately fetchable by share link
+        $this->getJson('/api/v1/letters/'.$letterId)
+            ->assertOk()
+            ->assertJsonPath('data.title', 'A Warm Note for Next Winter')
+            ->assertJsonPath('data.attribution', 'A Friend in Manila');
+
+        // Suspicious XSS/link letter stays in_review and is NOT publicly readable
+        $flagged = $this->postJson('/api/v1/letters', [
+            'category_slug' => 'new-beginnings',
+            'title' => '<b>Promo Letter</b>',
+            'body' => 'Check out https://phishing.example.com right now for secret holiday prizes and more!',
+        ])->assertCreated();
+
+        $flagged->assertJsonPath('data.status', 'in_review');
+        $this->assertNull($flagged->json('data.letter'));
+        $flaggedId = (string) $flagged->json('data.public_id');
+        $this->getJson('/api/v1/letters/'.$flaggedId)->assertNotFound();
+    }
+
+    public function test_cozy_cabin_hangout_presence_chat_reactions_reporting_and_leave(): void
+    {
+        $token = 'cabin_session_test_0123456789';
+
+        // Join lounge via heartbeat
+        $this->postJson('/api/v1/cabin/heartbeat', [
+            'session_token' => $token,
+            'display_name' => 'Alfie',
+            'mood' => 'cocoa',
+            'seat' => 'hearth',
+        ])->assertOk()
+            ->assertJsonPath('data.active_count', 1)
+            ->assertJsonPath('data.display_name', 'Alfie')
+            ->assertJsonPath('data.seat', 'hearth');
+
+        // Post a clean chat message -> immediately visible
+        $chat = $this->postJson('/api/v1/cabin/messages', [
+            'session_token' => $token,
+            'display_name' => 'Alfie',
+            'kind' => 'chat',
+            'body' => 'Merry Christmas everyone, pull up a chair by the fireplace!',
+        ])->assertCreated();
+        $chat->assertJsonPath('data.moderation_status', 'approved');
+        $chatPublicId = (string) $chat->json('data.public_id');
+
+        // Post a cozy reaction -> immediately visible
+        $this->postJson('/api/v1/cabin/messages', [
+            'session_token' => $token,
+            'display_name' => 'Alfie',
+            'kind' => 'reaction',
+            'reaction_key' => 'fire',
+        ])->assertCreated()
+            ->assertJsonPath('data.moderation_status', 'approved')
+            ->assertJsonPath('data.reaction_key', 'fire');
+
+        // Flagged XSS chat message stays pending and is excluded from public lounge
+        $flaggedChat = $this->postJson('/api/v1/cabin/messages', [
+            'session_token' => $token,
+            'display_name' => 'Sneaky',
+            'kind' => 'chat',
+            'body' => '<script>alert(1)</script> visit https://bad.example.com',
+        ])->assertCreated();
+        $flaggedChat->assertJsonPath('data.moderation_status', 'pending');
+
+        // Verify lounge returns active guest + 2 approved messages only
+        $lounge = $this->getJson('/api/v1/cabin/lounge?session_token='.$token)->assertOk();
+        $lounge->assertJsonPath('data.active_count', 1);
+        $this->assertTrue((bool) $lounge->json('data.guests.0.is_self'));
+        $this->assertCount(2, $lounge->json('data.messages'));
+
+        // Three unique reporters auto-hide the cabin message
+        foreach (['203.0.113.51', '203.0.113.52', '203.0.113.53'] as $ip) {
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])
+                ->postJson('/api/v1/reports', [
+                    'target_type' => 'cabin',
+                    'target_public_id' => $chatPublicId,
+                    'reason_code' => 'inappropriate',
+                ])->assertCreated();
+        }
+        $hiddenMsg = CabinMessage::query()->where('public_id', $chatPublicId)->firstOrFail();
+        $this->assertSame(ModerationStatus::Pending, $hiddenMsg->moderation_status);
+
+        // Leave lounge cleanly clears guest presence
+        $this->postJson('/api/v1/cabin/leave', [
+            'session_token' => $token,
+        ])->assertOk()
+            ->assertJsonPath('data.left', true);
+
+        $afterLeave = $this->getJson('/api/v1/cabin/lounge')->assertOk();
+        $afterLeave->assertJsonPath('data.active_count', 0);
     }
 }

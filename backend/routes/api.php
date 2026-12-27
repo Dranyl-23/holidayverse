@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Admin\AdminGiftController;
 use App\Http\Controllers\Api\V1\Admin\AdminLetterController;
 use App\Http\Controllers\Api\V1\Admin\AdminModerationController;
 use App\Http\Controllers\Api\V1\Admin\AdminSystemController;
+use App\Http\Controllers\Api\V1\CabinLoungeController;
 use App\Http\Controllers\Api\V1\CelebrationController;
 use App\Http\Controllers\Api\V1\GiftController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -29,6 +30,9 @@ Route::prefix('v1')
         Route::prefix('letters')->group(function (): void {
             Route::get('/categories', [LetterController::class, 'categories'])->name('api.v1.letters.categories');
             Route::get('/random', [LetterController::class, 'random'])->name('api.v1.letters.random');
+            Route::post('/', [LetterController::class, 'store'])
+                ->middleware('throttle:5,1,letters_submit')
+                ->name('api.v1.letters.store');
             Route::get('/{publicId}', [LetterController::class, 'show'])->name('api.v1.letters.show');
         });
 
@@ -66,6 +70,18 @@ Route::prefix('v1')
             Route::post('/', [KindnessController::class, 'store'])
                 ->middleware('throttle:5,1,kindness_submit')
                 ->name('api.v1.kindness.store');
+        });
+
+        // Cozy Cabin Live Hangout Lounge
+        Route::prefix('cabin')->group(function (): void {
+            Route::get('/lounge', [CabinLoungeController::class, 'index'])->name('api.v1.cabin.lounge');
+            Route::post('/heartbeat', [CabinLoungeController::class, 'heartbeat'])
+                ->middleware('throttle:30,1,cabin_heartbeat')
+                ->name('api.v1.cabin.heartbeat');
+            Route::post('/leave', [CabinLoungeController::class, 'leave'])->name('api.v1.cabin.leave');
+            Route::post('/messages', [CabinLoungeController::class, 'storeMessage'])
+                ->middleware('throttle:15,1,cabin_messages')
+                ->name('api.v1.cabin.messages.store');
         });
 
         // Abuse / Moderation Reporting

@@ -75,11 +75,11 @@ function getPhaseNote(id: DestinationId): string {
     case 'christmas-village':
       return 'Central Christmas Village Plaza connects all eight interactive holiday destinations across desktop and mobile.';
     case 'letter-house':
-      return 'Step inside The Letter House to unseal a curated letter from Letters You Needed.';
+      return 'Step inside The Letter House to unseal a comforting letter or write a custom letter for someone who needs it.';
     case 'new-years-observatory':
       return 'Authoritative Philippine-time (Asia/Manila) countdown to 2027, celebration fireworks, and New Year resolutions.';
     case 'cozy-cabin':
-      return 'Warm hearth pause with opt-in fireplace, pine wind, and winter chimes soundscape mixer.';
+      return 'Live fireside hangout lounge to gather with other visitors, share cozy reactions, chat, and mix winter sounds.';
     case 'gift-workshop':
       return 'Draw curated seasonal surprises across themed gift categories with smart repeat avoidance.';
     case 'wishing-garden':
@@ -93,7 +93,7 @@ function getPhaseNote(id: DestinationId): string {
 
 const DESTINATION_ACTION_HINTS: Partial<Record<DestinationId, string>> = {
   'new-years-observatory': 'Open New Year’s Observatory',
-  'cozy-cabin': 'Rest in Cozy Cabin',
+  'cozy-cabin': 'Hang Out in Cozy Cabin',
   'gift-workshop': 'Unwrap a Mystery Gift',
   'wishing-garden': 'Enter The Wishing Garden',
   'kindness-square': 'Visit Kindness Square',

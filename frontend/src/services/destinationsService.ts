@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import {
   AuthoritativeTimeSchema,
+  CabinHeartbeatResultSchema,
+  CabinLeaveResultSchema,
+  CabinLoungeStateSchema,
+  CabinPostMessageResultSchema,
   DrawnGiftSchema,
   GiftCategorySchema,
   KindnessItemSchema,
@@ -13,6 +17,13 @@ import {
   ReportReceiptSchema,
   SubmissionResultSchema,
   type AuthoritativeTime,
+  type CabinHeartbeatResult,
+  type CabinLeaveResult,
+  type CabinLoungeState,
+  type CabinMood,
+  type CabinPostMessageResult,
+  type CabinReactionKey,
+  type CabinSeat,
   type DrawnGift,
   type GiftCategory,
   type KindnessItem,
@@ -143,12 +154,54 @@ export async function submitKindnessMessage(payload: {
 }
 
 export async function submitContentReport(payload: {
-  target_type: 'wish' | 'kindness' | 'memory';
+  target_type: 'wish' | 'kindness' | 'memory' | 'cabin';
   target_public_id: string;
   reason_code: 'spam' | 'harassment' | 'inappropriate' | 'personal_info' | 'other';
   details?: string;
 }): Promise<ReportReceipt> {
   const res = await apiRequest('/reports', ReportReceiptSchema, {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+// 5B — The Cozy Cabin Live Hangout Lounge
+export async function fetchCabinLounge(sessionToken: string): Promise<CabinLoungeState> {
+  const query = sessionToken ? `?session_token=${encodeURIComponent(sessionToken)}` : '';
+  const res = await apiRequest(`/cabin/lounge${query}`, CabinLoungeStateSchema);
+  return res.data;
+}
+
+export async function sendCabinHeartbeat(payload: {
+  session_token: string;
+  display_name: string;
+  mood: CabinMood;
+  seat: CabinSeat;
+}): Promise<CabinHeartbeatResult> {
+  const res = await apiRequest('/cabin/heartbeat', CabinHeartbeatResultSchema, {
+    method: 'POST',
+    body: payload,
+  });
+  return res.data;
+}
+
+export async function leaveCabinLounge(sessionToken: string): Promise<CabinLeaveResult> {
+  const res = await apiRequest('/cabin/leave', CabinLeaveResultSchema, {
+    method: 'POST',
+    body: { session_token: sessionToken },
+  });
+  return res.data;
+}
+
+export async function postCabinMessage(payload: {
+  session_token: string;
+  display_name: string;
+  kind: 'chat' | 'reaction';
+  body?: string;
+  reaction_key?: CabinReactionKey;
+}): Promise<CabinPostMessageResult> {
+  const res = await apiRequest('/cabin/messages', CabinPostMessageResultSchema, {
     method: 'POST',
     body: payload,
   });

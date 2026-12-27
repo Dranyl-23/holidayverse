@@ -144,10 +144,11 @@ const expandedFrameStyle = computed<Record<string, string> | undefined>(() => {
 
 function detectMobileDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  const coarse = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const hasFinePointer = Boolean(window.matchMedia?.('(pointer: fine)').matches);
+  const hasCoarsePointer = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
   const touchUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  const minDim = Math.min(window.innerWidth, window.innerHeight);
-  return coarse || touchUa || minDim <= 820;
+  // Only classify as a touch/mobile device when UA is mobile or primary pointer is coarse without a mouse
+  return touchUa || (hasCoarsePointer && !hasFinePointer);
 }
 
 function syncViewportMetrics(): void {
@@ -278,10 +279,7 @@ async function mountWorld(): Promise<void> {
         },
         onDestinationExperienceOpened: (id, onCloseComplete) => {
           closeDestinationCallback = onCloseComplete;
-          if (import.meta.env.DEV) {
-    delete (window as unknown as Record<string, unknown>).__HV_PROFILE__;
-  }
-  if (worldManager) {
+          if (worldManager) {
             cabinMix.value = worldManager.getCabinAudioMix();
           }
           activeDestinationExperience.value = id;
@@ -564,6 +562,10 @@ function onUpdateCabinMix(mix: CabinAudioMix): void {
   worldManager?.setCabinAudioMix(mix);
 }
 
+function onCabinReaction(): void {
+  worldManager?.playFestiveChime('kindness');
+}
+
 async function onPlayEnvelopeAnimation(): Promise<void> {
   await worldManager?.playLetterEnvelopeOpen();
 }
@@ -585,9 +587,6 @@ async function onReturnToPlaza(): Promise<void> {
 }
 
 function onOpenLetterDeskQuick(): void {
-  if (import.meta.env.DEV) {
-    delete (window as unknown as Record<string, unknown>).__HV_PROFILE__;
-  }
   if (worldManager) {
     void worldManager.openLetterDeskQuick();
   } else {
@@ -952,6 +951,7 @@ onBeforeUnmount(() => {
       :initial-mix="cabinMix"
       @close="onCloseDestinationExperience"
       @update-mix="onUpdateCabinMix"
+      @cabin-reaction="onCabinReaction"
     />
     <GiftWorkshopOverlay
       :open="activeDestinationExperience === 'gift-workshop'"

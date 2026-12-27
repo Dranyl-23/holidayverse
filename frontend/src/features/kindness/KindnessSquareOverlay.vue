@@ -74,6 +74,9 @@ async function onSubmitKindness(): Promise<void> {
     alias.value = '';
     replyParentId.value = null;
     emit('kindness-shared');
+    if (receipt.moderation_status === 'approved') {
+      await loadWall(1);
+    }
   } catch (err) {
     errorMessage.value =
       err instanceof Error ? err.message : 'Unable to send kindness note right now.';
@@ -175,7 +178,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           >
 
           <p class="hv-mod-hint">
-            Every note is briefly reviewed before appearing on Kindness Square so the wall stays warm and welcoming.
+            Warm notes appear live on Kindness Square right away. Community reporting helps keep the wall welcoming.
           </p>
 
           <button type="submit" class="hv-primary-btn" :disabled="submitting">

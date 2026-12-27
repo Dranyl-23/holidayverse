@@ -48,3 +48,12 @@ export const PublishedLetterSchema = z.object({
 });
 
 export type PublishedLetter = z.infer<typeof PublishedLetterSchema>;
+
+export const SubmitLetterResultSchema = z.object({
+  public_id: z.string().min(10),
+  status: z.string(),
+  letter: PublishedLetterSchema.nullable(),
+  message: z.string(),
+});
+
+export type SubmitLetterResult = z.infer<typeof SubmitLetterResultSchema>;

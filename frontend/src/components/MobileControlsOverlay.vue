@@ -222,9 +222,8 @@ function updateJoystickFromEvent(ev: PointerEvent): void {
 }
 
 function onLookSurfaceDown(ev: PointerEvent): void {
-  // Desktop mouse drag is handled natively on the WebGL canvas by InputManager
-  if (ev.pointerType === 'mouse') return;
   if (lookPointerId !== null) return;
+  if (ev.pointerType === 'mouse' && ev.button !== 0 && ev.button !== 2) return;
 
   stopLookInertia();
 
@@ -235,15 +234,19 @@ function onLookSurfaceDown(ev: PointerEvent): void {
   lastLookClientY = ev.clientY;
   lastLookTimeMs = performance.now();
 
-  if (props.isExpanded) {
-    // Fullscreen mode captures immediately for full 360 horizontal + vertical camera orbiting
+  if (props.isExpanded || ev.pointerType === 'mouse') {
+    // Fullscreen touch OR desktop mouse drag (when touch controls are manually enabled) orbits immediately
     lookGestureLocked = true;
     isLooking.value = true;
     showLookHint.value = false;
     ev.stopPropagation();
-    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+    try {
+      (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer
+    }
   } else {
-    // Inline mode yields vertical swipes to native browser page scrolling (touch-action: pan-y)
+    // Inline touch mode yields vertical swipes to native browser page scrolling (touch-action: pan-y)
     // and only engages horizontal camera orbiting once a clear sideways swipe is detected.
     lookGestureLocked = false;
   }
@@ -290,8 +293,9 @@ function onLookSurfaceMove(ev: PointerEvent): void {
   lastLookTimeMs = nowMs;
 
   const dx = props.rotated90 ? screenDy : screenDx;
-  // In inline mode, lock vertical look delta to 0 so horizontal swipe feels rock-steady while browsing
-  const dy = props.isExpanded ? (props.rotated90 ? -screenDx : screenDy) : 0;
+  // Allow full vertical pitch on mouse drags and fullscreen touch; keep inline touch horizontal-only for smooth page scroll
+  const allowVertical = props.isExpanded || ev.pointerType === 'mouse';
+  const dy = allowVertical ? (props.rotated90 ? -screenDx : screenDy) : 0;
 
   // Exponentially smoothed release velocity for natural touch-camera momentum
   const instVx = dx / dtMs;

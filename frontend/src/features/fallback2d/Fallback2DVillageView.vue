@@ -47,7 +47,7 @@ const DESTINATION_ACTION_LABELS: Record<DestinationId, string> = {
   'christmas-village': 'Central Plaza Active',
   'letter-house': 'Open Letters You Needed',
   'new-years-observatory': 'Open New Year’s Observatory',
-  'cozy-cabin': 'Rest in Cozy Cabin',
+  'cozy-cabin': 'Hang Out in Cozy Cabin',
   'gift-workshop': 'Open Mystery Gift Workshop',
   'wishing-garden': 'Enter The Wishing Garden',
   'kindness-square': 'Visit Kindness Square',

@@ -193,9 +193,9 @@ class AdminCmsAndRbacTest extends TestCase
 
     public function test_moderation_workflow_hides_private_records_approves_public_wishes_and_resolves_reports(): void
     {
-        // Public visitor creates one public pending wish and one private wish
+        // Public visitor creates one flagged public pending wish (held for moderation) and one private wish
         $pubWishRes = $this->postJson('/api/v1/wishes', [
-            'content' => 'Wishing calm snowy nights for everyone.',
+            'content' => 'Wishing calm snowy nights — see https://holidayverse.example.com/snow',
             'display_alias' => 'WinterFriend',
             'visibility' => 'public',
         ])->assertStatus(201);

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Enums\ModerationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\KindnessMessage;
+use App\Services\ContentSafetyService;
 use App\Services\SubmitterHashService;
 use App\Services\WorldConfigService;
 use App\Support\ApiResponse;
@@ -57,6 +58,7 @@ final class KindnessController extends Controller
     public function store(
         Request $request,
         SubmitterHashService $hasher,
+        ContentSafetyService $safety,
         WorldConfigService $worldConfigService,
     ): JsonResponse {
         $config = $worldConfigService->getPublicConfig();
@@ -71,14 +73,17 @@ final class KindnessController extends Controller
             'parent_public_id' => ['nullable', 'string', 'size:26'],
         ]);
 
-        $cleanContent = $hasher->sanitizePlainText((string) $validated['content']);
+        $rawContent = (string) $validated['content'];
+        $rawAlias = isset($validated['display_alias']) && is_string($validated['display_alias'])
+            ? $validated['display_alias']
+            : '';
+
+        $cleanContent = $hasher->sanitizePlainText($rawContent);
         if (mb_strlen($cleanContent) < 4) {
             return ApiResponse::error('VALIDATION_ERROR', 'Please write a kindness note of at least 4 characters.', 422);
         }
 
-        $alias = isset($validated['display_alias']) && is_string($validated['display_alias'])
-            ? $hasher->sanitizePlainText($validated['display_alias'])
-            : null;
+        $alias = $rawAlias !== '' ? $hasher->sanitizePlainText($rawAlias) : null;
         if ($alias === '') {
             $alias = null;
         }
@@ -97,19 +102,25 @@ final class KindnessController extends Controller
             $parentId = $parent->id;
         }
 
+        $autoApprove = $safety->isSafeForAutoPublish($rawContent, $rawAlias);
+        $status = $autoApprove ? ModerationStatus::Approved : ModerationStatus::Pending;
+
         $created = KindnessMessage::query()->create([
             'parent_id' => $parentId,
             'message_type' => $parentId !== null ? 'chain' : (string) $validated['message_type'],
             'content' => $cleanContent,
             'display_alias' => $alias,
-            'moderation_status' => ModerationStatus::Pending->value,
+            'moderation_status' => $status->value,
+            'moderated_at' => $autoApprove ? now() : null,
             'submitter_hash' => $hasher->hashForRequest($request),
         ]);
 
         return ApiResponse::success([
             'public_id' => $created->public_id,
-            'moderation_status' => ModerationStatus::Pending->value,
-            'message' => 'Thank you for sharing kindness. Your note is awaiting review before joining the square.',
+            'moderation_status' => $status->value,
+            'message' => $autoApprove
+                ? 'Thank you for sharing kindness! Your note is now live in Kindness Square.'
+                : 'Thank you for sharing kindness. Your note is awaiting review before joining the square.',
         ], [], 201);
     }
 }

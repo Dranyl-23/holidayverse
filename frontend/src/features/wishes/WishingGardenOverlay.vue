@@ -24,10 +24,10 @@ const loading = ref(false);
 const page = ref(1);
 const lastPage = ref(1);
 
-// Submit form
+// Submit form (defaults to public star so wishes appear in the garden right away)
 const content = ref('');
 const alias = ref('');
-const visibility = ref<'private' | 'public'>('private');
+const visibility = ref<'private' | 'public'>('public');
 const submitting = ref(false);
 const submitError = ref<string | null>(null);
 const receipt = ref<SubmissionResult | null>(null);
@@ -65,14 +65,21 @@ async function onSubmitWish(): Promise<void> {
 
   submitting.value = true;
   try {
-    receipt.value = await submitWish({
+    const result = await submitWish({
       content: content.value.trim(),
       display_alias: alias.value.trim() || undefined,
       visibility: visibility.value,
     });
+    receipt.value = result;
     content.value = '';
     alias.value = '';
     emit('wish-placed');
+
+    if (result.visibility === 'public' && result.moderation_status === 'approved') {
+      await loadWishes(1);
+      reportBanner.value = result.message;
+      tab.value = 'stars';
+    }
   } catch (err) {
     submitError.value = err instanceof Error ? err.message : 'Could not save your wish right now.';
   } finally {
@@ -250,18 +257,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
         </label>
 
         <div class="hv-vis-group" role="radiogroup" aria-label="Wish privacy">
+          <label class="hv-vis-card" :class="{ 'hv-vis-card--active': visibility === 'public' }">
+            <input v-model="visibility" type="radio" value="public">
+            <div>
+              <strong>Share as a Public Star</strong>
+              <small>Lights up publicly in the Wishing Garden right away.</small>
+            </div>
+          </label>
           <label class="hv-vis-card" :class="{ 'hv-vis-card--active': visibility === 'private' }">
             <input v-model="visibility" type="radio" value="private">
             <div>
               <strong>Keep Private</strong>
               <small>Only you can read this using your secret key. Never shown publicly.</small>
-            </div>
-          </label>
-          <label class="hv-vis-card" :class="{ 'hv-vis-card--active': visibility === 'public' }">
-            <input v-model="visibility" type="radio" value="public">
-            <div>
-              <strong>Share as a Public Star</strong>
-              <small>Quickly reviewed before lighting up in the Wishing Garden.</small>
             </div>
           </label>
         </div>

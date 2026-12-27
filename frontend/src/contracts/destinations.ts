@@ -117,3 +117,61 @@ export interface CabinAudioMix {
   readonly wind: number;
   readonly chimes: number;
 }
+
+export const CABIN_MOODS = ['fireplace', 'cocoa', 'snow', 'music', 'reading'] as const;
+export type CabinMood = (typeof CABIN_MOODS)[number];
+
+export const CABIN_SEATS = ['hearth', 'sofa', 'window', 'bookshelf'] as const;
+export type CabinSeat = (typeof CABIN_SEATS)[number];
+
+export const CABIN_REACTIONS = ['fire', 'cocoa', 'wave', 'snow', 'sparkle'] as const;
+export type CabinReactionKey = (typeof CABIN_REACTIONS)[number];
+
+export const CabinGuestSchema = z.object({
+  display_name: z.string(),
+  mood: z.enum(CABIN_MOODS),
+  seat: z.enum(CABIN_SEATS),
+  is_self: z.boolean(),
+});
+export type CabinGuest = z.infer<typeof CabinGuestSchema>;
+
+export const CabinMessageSchema = z.object({
+  public_id: z.string().min(10),
+  display_name: z.string(),
+  kind: z.enum(['chat', 'reaction']),
+  body: z.string(),
+  reaction_key: z.enum(CABIN_REACTIONS).nullable(),
+  created_at: z.string(),
+});
+export type CabinMessage = z.infer<typeof CabinMessageSchema>;
+
+export const CabinLoungeStateSchema = z.object({
+  active_count: z.number().int().nonnegative(),
+  guests: z.array(CabinGuestSchema),
+  messages: z.array(CabinMessageSchema),
+});
+export type CabinLoungeState = z.infer<typeof CabinLoungeStateSchema>;
+
+export const CabinHeartbeatResultSchema = z.object({
+  active_count: z.number().int().nonnegative(),
+  display_name: z.string(),
+  mood: z.enum(CABIN_MOODS),
+  seat: z.enum(CABIN_SEATS),
+});
+export type CabinHeartbeatResult = z.infer<typeof CabinHeartbeatResultSchema>;
+
+export const CabinLeaveResultSchema = z.object({
+  left: z.boolean(),
+});
+export type CabinLeaveResult = z.infer<typeof CabinLeaveResultSchema>;
+
+export const CabinPostMessageResultSchema = z.object({
+  public_id: z.string().min(10),
+  display_name: z.string(),
+  kind: z.enum(['chat', 'reaction']),
+  body: z.string(),
+  reaction_key: z.enum(CABIN_REACTIONS).nullable(),
+  moderation_status: z.string(),
+  created_at: z.string(),
+});
+export type CabinPostMessageResult = z.infer<typeof CabinPostMessageResultSchema>;

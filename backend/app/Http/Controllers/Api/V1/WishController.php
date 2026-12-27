@@ -8,6 +8,7 @@ use App\Enums\ContentVisibility;
 use App\Enums\ModerationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Wish;
+use App\Services\ContentSafetyService;
 use App\Services\PrivateAccessTokenService;
 use App\Services\SubmitterHashService;
 use App\Services\WorldConfigService;
@@ -48,6 +49,7 @@ final class WishController extends Controller
     public function store(
         Request $request,
         SubmitterHashService $hasher,
+        ContentSafetyService $safety,
         PrivateAccessTokenService $tokens,
         WorldConfigService $worldConfigService,
     ): JsonResponse {
@@ -62,14 +64,17 @@ final class WishController extends Controller
             'visibility' => ['required', 'in:private,public'],
         ]);
 
-        $cleanContent = $hasher->sanitizePlainText((string) $validated['content']);
+        $rawContent = (string) $validated['content'];
+        $rawAlias = isset($validated['display_alias']) && is_string($validated['display_alias'])
+            ? $validated['display_alias']
+            : '';
+
+        $cleanContent = $hasher->sanitizePlainText($rawContent);
         if (mb_strlen($cleanContent) < 4) {
             return ApiResponse::error('VALIDATION_ERROR', 'Please write a wish of at least 4 characters.', 422);
         }
 
-        $alias = isset($validated['display_alias']) && is_string($validated['display_alias'])
-            ? $hasher->sanitizePlainText($validated['display_alias'])
-            : null;
+        $alias = $rawAlias !== '' ? $hasher->sanitizePlainText($rawAlias) : null;
         if ($alias === '') {
             $alias = null;
         }
@@ -77,24 +82,34 @@ final class WishController extends Controller
         $visibility = ContentVisibility::from((string) $validated['visibility']);
         $issued = $visibility === ContentVisibility::Private ? $tokens->issue() : null;
 
-        // Server unconditionally ignores any client-submitted approval flags
+        // Server unconditionally ignores client moderation flags.
+        // Clean public wishes publish immediately; suspicious/HTML/spam payloads stay pending for admin review.
+        $autoApprove = $visibility === ContentVisibility::Public
+            && $safety->isSafeForAutoPublish($rawContent, $rawAlias);
+        $status = $autoApprove ? ModerationStatus::Approved : ModerationStatus::Pending;
+
         $wish = Wish::query()->create([
             'content' => $cleanContent,
             'display_alias' => $alias,
             'visibility' => $visibility->value,
-            'moderation_status' => ModerationStatus::Pending->value,
+            'moderation_status' => $status->value,
+            'moderated_at' => $autoApprove ? now() : null,
             'access_token_hash' => $issued['hash'] ?? null,
             'submitter_hash' => $hasher->hashForRequest($request),
         ]);
 
+        $message = match (true) {
+            $visibility === ContentVisibility::Private => 'Your private wish has been sealed safely. Save your one-time private token to revisit it.',
+            $autoApprove => 'Your wish is now glowing publicly in the Wishing Garden!',
+            default => 'Your wish has been placed in the garden queue and will glow publicly once approved.',
+        };
+
         return ApiResponse::success([
             'public_id' => $wish->public_id,
             'visibility' => $visibility->value,
-            'moderation_status' => ModerationStatus::Pending->value,
+            'moderation_status' => $status->value,
             'private_token' => $issued['plain'] ?? null,
-            'message' => $visibility === ContentVisibility::Public
-                ? 'Your wish has been placed in the garden queue and will glow publicly once approved.'
-                : 'Your private wish has been sealed safely. Save your one-time private token to revisit it.',
+            'message' => $message,
         ], [], 201);
     }
 

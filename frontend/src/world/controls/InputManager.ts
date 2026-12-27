@@ -48,10 +48,13 @@ export class InputManager {
   private rotated90 = false;
 
   private isMouseDragging = false;
+  private activeMousePointerId: number | null = null;
   private lastMouseX = 0;
   private lastMouseY = 0;
 
   attach(canvas: HTMLElement): void {
+    canvas.style.cursor = 'grab';
+
     const onKeyDown = (ev: KeyboardEvent) => {
       if (isEditableTarget(ev.target)) return;
 
@@ -78,25 +81,52 @@ export class InputManager {
       this.heldKeys.delete(ev.code);
     };
 
+    const onContextMenu = (ev: MouseEvent) => {
+      ev.preventDefault();
+    };
+
+    const onDragStart = (ev: DragEvent) => {
+      ev.preventDefault();
+    };
+
     const onPointerDown = (ev: PointerEvent) => {
       if (this.controlsLocked) return;
-      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-      if (ev.pointerType !== 'mouse') return; // Mobile look is handled by dedicated touch zone
+      if (ev.pointerType !== 'mouse' && ev.pointerType !== 'pen') return;
+      // Support both left-click drag and right-click drag for intuitive PC 3D camera orbiting
+      if (ev.button !== 0 && ev.button !== 2) return;
       this.isMouseDragging = true;
+      this.activeMousePointerId = ev.pointerId;
       this.lastMouseX = ev.clientX;
       this.lastMouseY = ev.clientY;
+      canvas.style.cursor = 'grabbing';
+      try {
+        canvas.setPointerCapture(ev.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable in synthetic test events
+      }
     };
 
     const onPointerMove = (ev: PointerEvent) => {
       if (this.controlsLocked) return;
 
       if (document.pointerLockElement === canvas) {
-        this.pendingLookX -= ev.movementX * 0.0032;
-        this.pendingLookY -= ev.movementY * 0.0026;
+        this.pendingLookX -= ev.movementX * 0.0036;
+        this.pendingLookY -= ev.movementY * 0.0028;
         return;
       }
 
-      if (!this.isMouseDragging || ev.pointerType !== 'mouse') return;
+      if (!this.isMouseDragging) return;
+      if (ev.pointerType !== 'mouse' && ev.pointerType !== 'pen') return;
+      if (this.activeMousePointerId !== null && ev.pointerId !== this.activeMousePointerId) return;
+
+      // If a real browser mouse button was released outside the window without firing pointerup, release cleanly
+      if (ev.isTrusted && ev.buttons === 0 && this.activeMousePointerId !== null) {
+        this.isMouseDragging = false;
+        this.activeMousePointerId = null;
+        canvas.style.cursor = 'grab';
+        return;
+      }
+
       const rawDx = ev.clientX - this.lastMouseX;
       const rawDy = ev.clientY - this.lastMouseY;
       this.lastMouseX = ev.clientX;
@@ -104,21 +134,40 @@ export class InputManager {
       // When the viewport is CSS-rotated 90deg clockwise on mobile portrait, remap screen deltas into landscape axes
       const dx = this.rotated90 ? rawDy : rawDx;
       const dy = this.rotated90 ? -rawDx : rawDy;
-      this.pendingLookX -= dx * 0.0046;
-      this.pendingLookY -= dy * 0.0036;
+      this.pendingLookX -= dx * 0.0054;
+      this.pendingLookY -= dy * 0.0042;
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (ev: PointerEvent) => {
+      if (this.activeMousePointerId !== null && ev.pointerId !== this.activeMousePointerId) return;
       this.isMouseDragging = false;
+      this.activeMousePointerId = null;
+      canvas.style.cursor = 'grab';
+    };
+
+    const onDoubleClick = () => {
+      if (this.controlsLocked) return;
+      if (document.pointerLockElement === canvas) {
+        document.exitPointerLock?.();
+      } else if (typeof canvas.requestPointerLock === 'function') {
+        try {
+          const maybePromise = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+          maybePromise?.catch?.(() => undefined);
+        } catch {
+          // Pointer lock optional — click-and-drag always works seamlessly
+        }
+      }
     };
 
     const onFocusLoss = () => {
       this.clearHeldInputs();
+      canvas.style.cursor = 'grab';
     };
 
     const onVisibilityChange = () => {
       if (document.hidden) {
         this.clearHeldInputs();
+        canvas.style.cursor = 'grab';
       }
     };
 
@@ -126,18 +175,28 @@ export class InputManager {
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onFocusLoss);
     document.addEventListener('visibilitychange', onVisibilityChange);
+    canvas.addEventListener('contextmenu', onContextMenu);
+    canvas.addEventListener('dragstart', onDragStart);
+    canvas.addEventListener('dblclick', onDoubleClick);
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    canvas.addEventListener('lostpointercapture', onPointerUp);
 
     this.listeners.push(
       () => window.removeEventListener('keydown', onKeyDown),
       () => window.removeEventListener('keyup', onKeyUp),
       () => window.removeEventListener('blur', onFocusLoss),
       () => document.removeEventListener('visibilitychange', onVisibilityChange),
+      () => canvas.removeEventListener('contextmenu', onContextMenu),
+      () => canvas.removeEventListener('dragstart', onDragStart),
+      () => canvas.removeEventListener('dblclick', onDoubleClick),
       () => canvas.removeEventListener('pointerdown', onPointerDown),
       () => window.removeEventListener('pointermove', onPointerMove),
       () => window.removeEventListener('pointerup', onPointerUp),
+      () => window.removeEventListener('pointercancel', onPointerUp),
+      () => canvas.removeEventListener('lostpointercapture', onPointerUp),
     );
   }
 
@@ -210,6 +269,7 @@ export class InputManager {
     this.jumpQueued = false;
     this.interactQueued = false;
     this.isMouseDragging = false;
+    this.activeMousePointerId = null;
   }
 
   /**

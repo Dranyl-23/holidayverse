@@ -102,4 +102,46 @@ describe('InputManager', () => {
 
     input.dispose();
   });
+
+  it('rotates camera on both left-click and right-click PC mouse drag and stops cleanly on release', () => {
+    const canvas = document.createElement('canvas');
+    const input = new InputManager();
+    input.attach(canvas);
+
+    // Left-click drag
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerType: 'mouse', button: 0, clientX: 200, clientY: 150 }),
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { pointerType: 'mouse', clientX: 280, clientY: 120 }),
+    );
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', button: 0 }));
+
+    const leftSample = input.sampleFrame();
+    expect(leftSample.lookX).toBeLessThan(0);
+    expect(leftSample.lookY).toBeGreaterThan(0);
+
+    // Right-click drag
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerType: 'mouse', button: 2, clientX: 280, clientY: 120 }),
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { pointerType: 'mouse', clientX: 210, clientY: 165 }),
+    );
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', button: 2 }));
+
+    const rightSample = input.sampleFrame();
+    expect(rightSample.lookX).toBeGreaterThan(0);
+    expect(rightSample.lookY).toBeLessThan(0);
+
+    // Subsequent mouse move without held button produces zero look delta
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { pointerType: 'mouse', clientX: 400, clientY: 300 }),
+    );
+    const idleSample = input.sampleFrame();
+    expect(idleSample.lookX).toBe(0);
+    expect(idleSample.lookY).toBe(0);
+
+    input.dispose();
+  });
 });

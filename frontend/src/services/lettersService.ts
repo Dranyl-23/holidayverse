@@ -2,9 +2,11 @@ import { z } from 'zod';
 import {
   LetterCategorySchema,
   PublishedLetterSchema,
+  SubmitLetterResultSchema,
   type LetterCategory,
   type LetterCategorySlug,
   type PublishedLetter,
+  type SubmitLetterResult,
 } from '@/contracts';
 import type { LetterSelectionNotice } from '@/features/letters/letterStateMachine';
 import { apiRequest } from './apiClient';
@@ -63,5 +65,18 @@ export async function fetchSharedLetter(
 ): Promise<PublishedLetter> {
   const safeId = encodeURIComponent(publicId.trim());
   const result = await apiRequest(`/letters/${safeId}`, PublishedLetterSchema, { signal });
+  return result.data;
+}
+
+export async function submitCustomLetter(payload: {
+  category_slug: LetterCategorySlug;
+  title: string;
+  body: string;
+  attribution?: string;
+}): Promise<SubmitLetterResult> {
+  const result = await apiRequest('/letters', SubmitLetterResultSchema, {
+    method: 'POST',
+    body: payload,
+  });
   return result.data;
 }

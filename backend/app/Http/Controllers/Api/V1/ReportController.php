@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\ModerationStatus;
 use App\Http\Controllers\Controller;
+use App\Models\CabinMessage;
 use App\Models\ContentReport;
 use App\Models\KindnessMessage;
 use App\Models\Memory;
@@ -23,7 +24,7 @@ final class ReportController extends Controller
     public function store(Request $request, SubmitterHashService $hasher): JsonResponse
     {
         $validated = $request->validate([
-            'target_type' => ['required', 'in:wish,kindness,memory'],
+            'target_type' => ['required', 'in:wish,kindness,memory,cabin'],
             'target_public_id' => ['required', 'string', 'size:26'],
             'reason_code' => ['required', 'in:spam,harassment,inappropriate,personal_info,other'],
             'details' => ['nullable', 'string', 'max:300'],
@@ -43,6 +44,7 @@ final class ReportController extends Controller
             'wish' => Wish::query()->publicApproved()->where('public_id', $publicId)->first(),
             'kindness' => KindnessMessage::query()->approved()->where('public_id', $publicId)->first(),
             'memory' => Memory::query()->publicApproved()->where('public_id', $publicId)->first(),
+            'cabin' => CabinMessage::query()->approved()->where('public_id', $publicId)->first(),
             default => null,
         };
 
