@@ -570,8 +570,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .hv-sculpture-stage {
   position: relative;
-  width: min(440px, 100%);
-  aspect-ratio: 1 / 1;
+  width: min(560px, 100%);
+  aspect-ratio: 1.06 / 1;
   display: grid;
   place-items: center;
   user-select: none;

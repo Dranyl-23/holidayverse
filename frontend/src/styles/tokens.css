@@ -70,26 +70,26 @@
   --hv-text-base: 1.0625rem;
   --hv-text-lg: 1.25rem;
   --hv-text-lead: clamp(1.125rem, 1.8vw, 1.375rem);
-  --hv-text-card: clamp(1.5rem, 2.2vw, 2rem);
-  --hv-text-section: clamp(2.1rem, 4vw, 3.4rem);
-  --hv-text-hero: clamp(2.6rem, 5.2vw, 4rem);
+  --hv-text-card: clamp(1.25rem, 1.8vw, 1.55rem);
+  --hv-text-section: clamp(1.65rem, 2.8vw, 2.35rem);
+  --hv-text-hero: clamp(1.95rem, 3.4vw, 2.9rem);
 
   /* Spacing */
   --hv-space-1: 0.25rem;
   --hv-space-2: 0.5rem;
   --hv-space-3: 0.75rem;
   --hv-space-4: 1rem;
-  --hv-space-5: 1.5rem;
-  --hv-space-6: 2rem;
-  --hv-space-7: 3rem;
-  --hv-space-8: 4.5rem;
-  --hv-container-max: 1220px;
+  --hv-space-5: 1.35rem;
+  --hv-space-6: 1.75rem;
+  --hv-space-7: 2.5rem;
+  --hv-space-8: 3.5rem;
+  --hv-container-max: 1680px;
 
-  /* Radii (Generous Organic Geometry) */
-  --hv-radius-sm: 12px;
-  --hv-radius-md: 20px;
-  --hv-radius-lg: 30px;
-  --hv-radius-xl: 40px;
+  /* Radii (Crisp Editorial Geometry) */
+  --hv-radius-sm: 10px;
+  --hv-radius-md: 16px;
+  --hv-radius-lg: 22px;
+  --hv-radius-xl: 28px;
   --hv-radius-pill: 9999px;
 
   /* Motion */

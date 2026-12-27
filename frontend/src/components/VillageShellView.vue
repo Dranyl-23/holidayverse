@@ -2,20 +2,22 @@
 import { onMounted, ref } from 'vue';
 import {
   ArrowRight,
+  BookHeart,
   Check,
+  Compass,
   Flame,
   Gift,
   HeartHandshake,
   MailOpen,
+  Minus,
+  Plus,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Star,
   Telescope,
   Trees,
   Volume2,
   VolumeX,
-  BookHeart,
 } from '@lucide/vue';
 import { QUALITY_PRESETS, type DestinationId, type QualityPreset } from '@/contracts';
 import { useWorldStore } from '@/app/stores/worldStore';
@@ -26,12 +28,40 @@ import Fallback2DVillageView from '@/features/fallback2d/Fallback2DVillageView.v
 
 const worldStore = useWorldStore();
 const abortController = ref<AbortController | null>(null);
+const openFaqIndex = ref<number | null>(0);
 
 const QUALITY_LABELS: Record<QualityPreset, string> = {
   low: 'Simple',
   medium: 'Balanced',
   high: 'Best',
 };
+
+const FAQ_ITEMS: ReadonlyArray<{ q: string; a: string }> = [
+  {
+    q: 'Do I need an account or sign-up to explore HolidayVerse?',
+    a: 'No registration is needed. Anyone can walk through the 3D Christmas Village, open or write a letter, hang out by the Cozy Cabin fireplace, make a wish, or watch the New Year countdown right away.',
+  },
+  {
+    q: 'How do I walk around and rotate the camera on PC and mobile?',
+    a: 'On PC, move with WASD or Arrow keys, hold Shift to run, drag anywhere with left- or right-click to rotate the camera, and press E near a doorway or bench. On mobile, use the bottom-left thumbstick to walk and swipe anywhere on the screen to look around.',
+  },
+  {
+    q: 'Can I write my own letter or hang out with others in the village?',
+    a: 'Yes! Inside The Letter House, switch to the Write a Letter tab to seal and publish your own note for fellow travelers. Inside The Cozy Cabin, you can pull up a seat, chat live by the fireplace, and share cozy reactions.',
+  },
+  {
+    q: 'Are private wishes and time capsules actually kept private?',
+    a: 'Yes. Private wishes and time capsules are never shown in public feeds or moderation queues. Each private entry generates a one-time access token stored only for you, and time capsules stay locked on the server until their unlock date arrives.',
+  },
+  {
+    q: 'What if my device is older or prefers a simpler view?',
+    a: 'You can lower Visual Quality to Simple, turn on Gentle Motion, or switch to the full Cozy 2D Village Map anytime — every destination and seasonal experience works smoothly in both 3D and 2D.',
+  },
+];
+
+function toggleFaq(index: number): void {
+  openFaqIndex.value = openFaqIndex.value === index ? null : index;
+}
 
 function formatFriendlyManilaTime(iso: string): string {
   const date = new Date(iso);
@@ -46,11 +76,6 @@ function formatFriendlyManilaTime(iso: string): string {
   }).format(date);
 }
 
-function formatStatusLabel(status: string): string {
-  if (status === 'preview') return 'Preview';
-  return 'Coming Soon';
-}
-
 const destinationIcons: Record<DestinationId, typeof MailOpen> = {
   'christmas-village': Trees,
   'letter-house': MailOpen,
@@ -62,12 +87,23 @@ const destinationIcons: Record<DestinationId, typeof MailOpen> = {
   'new-years-observatory': Telescope,
 };
 
+const stripLandmarks: ReadonlyArray<{ id: DestinationId; label: string }> = [
+  { id: 'christmas-village', label: 'CHRISTMAS PLAZA' },
+  { id: 'letter-house', label: 'THE LETTER HOUSE' },
+  { id: 'cozy-cabin', label: 'COZY CABIN HANGOUT' },
+  { id: 'wishing-garden', label: 'WISHING GARDEN' },
+  { id: 'kindness-square', label: 'KINDNESS SQUARE' },
+  { id: 'gift-workshop', label: 'MYSTERY GIFTS' },
+  { id: 'memory-lane', label: 'MEMORY LANE' },
+  { id: 'new-years-observatory', label: '2027 OBSERVATORY' },
+];
+
 const marqueeDestinations = [
   'CHRISTMAS VILLAGE',
   'THE LETTER HOUSE',
+  'COZY CABIN',
   'WISHING GARDEN',
   'KINDNESS SQUARE',
-  'COZY CABIN',
   'MYSTERY GIFTS',
   'MEMORY LANE',
   'NEW YEAR OBSERVATORY',
@@ -99,384 +135,511 @@ onMounted(() => {
 <template>
   <div class="hv-page">
     <a href="#village-world" class="hv-skip-link">Skip to interactive village</a>
-    <!-- Single-row uncluttered navigation on warm cream -->
+
+    <!-- 1. Top Navigation (DesignMind Exact Architecture: Left Serif Logo, Asymmetric Open Gap, Right Links + Edition + Solid Pill CTA) -->
     <header class="hv-nav-wrap">
       <nav class="hv-nav" aria-label="Primary navigation">
         <a href="#top" class="hv-wordmark">
           <HvBrandMark :size="34" />
-          <span class="hv-wordmark-text">
-            <span class="hv-wordmark-serif">HolidayVerse</span>
-          </span>
+          <span class="hv-wordmark-serif">HolidayVerse</span>
         </a>
 
-        <div class="hv-nav-links">
-          <a href="#village-world">3D Village</a>
-          <a href="#readiness">Comfort &amp; Status</a>
-          <a href="#destinations">Destinations</a>
-          <a href="#letters">Letter House</a>
-        </div>
+        <div class="hv-nav-right">
+          <div class="hv-nav-links">
+            <a href="#village-world">3D Village</a>
+            <a href="#destinations">Destinations</a>
+            <a href="#letters">Letter House</a>
+            <a href="#comfort">Comfort</a>
+            <a href="#faqs">FAQs</a>
+          </div>
 
-        <div class="hv-nav-actions">
           <span class="hv-nav-tag">2026 EDITION</span>
+
           <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary hv-nav-cta">
-            <span>Enter 3D<span class="hv-nav-cta-extra"> Village</span></span>
+            <span>Enter<span class="hv-nav-cta-extra"> Village</span></span>
           </a>
         </div>
       </nav>
     </header>
 
     <main id="top" class="hv-main">
-      <!-- Split 2-column Editorial Hero -->
-      <section class="hv-hero" aria-labelledby="hero-heading">
-        <div class="hv-hero-copy">
-          <span class="hv-eyebrow">
-            <Sparkles :size="14" aria-hidden="true" />
-            <span>HolidayVerse · 2026 Winter Edition</span>
-          </span>
+      <!-- 2. Split 50/50 Editorial Hero on Warm Cream (Clean 2-line Display H1 + 2-line Lead + Single Primary Pill + Oversized 3D Glass Sculpture) -->
+      <section class="hv-hero-band" aria-labelledby="hero-heading">
+        <div class="hv-hero-ambient hv-hero-ambient--left" aria-hidden="true" />
+        <div class="hv-hero-ambient hv-hero-ambient--right" aria-hidden="true" />
 
-          <h1 id="hero-heading" class="hv-hero-title">
-            Warmth Crafted.<br>
-            Moments Kept.
-          </h1>
+        <div class="hv-rail hv-hero">
+          <div class="hv-hero-copy">
+            <h1 id="hero-heading" class="hv-hero-title">
+              Warmth Crafted.<br>
+              Moments Kept.
+            </h1>
 
-          <p class="hv-hero-lead">
-            Step into an explorable 3D Christmas and New Year village built around
-            <em>Letters You Needed</em>, shared kindness, glowing wishes, and the Philippine-time
-            countdown to 2027 — no registration required.
-          </p>
+            <p class="hv-hero-lead">
+              Step into an explorable 3D Christmas &amp; New Year village built around
+              <em>Letters You Needed</em>, Cozy Cabin hangouts, and glowing wishes — free to explore.
+            </p>
 
-          <div class="hv-hero-ctas">
-            <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary">
-              <span>Explore 3D Christmas Village</span>
-              <ArrowRight :size="16" aria-hidden="true" />
-            </a>
-            <a href="#destinations" class="hv-pill-btn hv-pill-btn--outline">
-              <span>See All 8 Destinations</span>
-            </a>
+            <div class="hv-hero-actions">
+              <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary hv-pill-btn--lg">
+                <span>Explore Village</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="hv-hero-visual">
+            <HeroSculpture3D
+              :reduced-motion="worldStore.reducedMotion"
+              :webgl-supported="worldStore.webgl.supported"
+            />
           </div>
         </div>
+      </section>
 
-        <!-- Animated Studio-Lit 3D Sculptural Hero Emblem -->
-        <div class="hv-hero-visual">
-          <HeroSculpture3D
-            :reduced-motion="worldStore.reducedMotion"
-            :webgl-supported="worldStore.webgl.supported"
-          />
+      <!-- 3. Full-Bleed Pure White Landmark Strip (Mirrors DesignMind's Monochrome Client Bar Peeking Above the Fold) -->
+      <section class="hv-logo-strip" aria-label="Quick jump to village landmarks">
+        <div
+          class="hv-logo-track"
+          :class="{ 'hv-logo-track--gentle': worldStore.reducedMotion }"
+        >
+          <div class="hv-logo-group">
+            <button
+              v-for="item in stripLandmarks"
+              :key="`strip-a-${item.id}`"
+              type="button"
+              class="hv-logo-chip"
+              @click="focusDestinationInWorld(item.id)"
+            >
+              <component :is="destinationIcons[item.id]" :size="17" aria-hidden="true" />
+              <span>{{ item.label }}</span>
+            </button>
+          </div>
+          <div class="hv-logo-group" aria-hidden="true">
+            <button
+              v-for="item in stripLandmarks"
+              :key="`strip-b-${item.id}`"
+              type="button"
+              tabindex="-1"
+              class="hv-logo-chip"
+              @click="focusDestinationInWorld(item.id)"
+            >
+              <component :is="destinationIcons[item.id]" :size="17" aria-hidden="true" />
+              <span>{{ item.label }}</span>
+            </button>
+          </div>
         </div>
       </section>
 
-      <!-- Live 3D Christmas Village World Viewport (or Accessible 2D Village Fallback) -->
-      <section id="village-world" class="hv-world-section" aria-label="Interactive Christmas Village">
-        <Fallback2DVillageView
-          v-if="worldStore.isFallback2DMode"
-          :selected-landmark="worldStore.focusedLandmark"
-          :webgl-supported="worldStore.webgl.supported"
-          :reason="worldStore.webgl.reason"
-          @select-landmark="worldStore.setFocusedLandmark"
-          @open-3d-world="worldStore.setPrefer2DFallback(false)"
-        />
-        <VillageWorldViewport
-          v-else
-          :focused-landmark="worldStore.focusedLandmark"
-          @select-landmark="worldStore.setFocusedLandmark"
-          @open-2d-map="worldStore.setPrefer2DFallback(true)"
-        />
+      <!-- 4. Full-Bleed Dark Emerald Interactive 3D Village Showcase (Mirrors DesignMind's #00341c Process Band) -->
+      <section id="village-world" class="hv-dark-world-band" aria-labelledby="village-heading">
+        <div class="hv-rail hv-dark-world-inner">
+          <h2 id="village-heading" class="hv-band-title hv-band-title--light">
+            Step Into the Interactive<br>
+            3D Christmas Village
+          </h2>
+
+          <div class="hv-world-stage">
+            <Fallback2DVillageView
+              v-if="worldStore.isFallback2DMode"
+              :selected-landmark="worldStore.focusedLandmark"
+              :webgl-supported="worldStore.webgl.supported"
+              :reason="worldStore.webgl.reason"
+              @select-landmark="worldStore.setFocusedLandmark"
+              @open-3d-world="worldStore.setPrefer2DFallback(false)"
+            />
+            <VillageWorldViewport
+              v-else
+              :focused-landmark="worldStore.focusedLandmark"
+              @select-landmark="worldStore.setFocusedLandmark"
+              @open-2d-map="worldStore.setPrefer2DFallback(true)"
+            />
+          </div>
+        </div>
       </section>
 
-      <!-- Full-bleed Rounded Deep Emerald Feature Block (Alternating Rhythm) -->
-      <section id="readiness" class="hv-emerald-band" aria-labelledby="readiness-heading">
-        <div class="hv-band-header">
-          <span class="hv-band-eyebrow">VILLAGE STATUS &amp; COMFORT</span>
-          <h2 id="readiness-heading" class="hv-band-title">
-            Ready for a Smooth, Cozy Visit
+      <!-- 5. Warm Cream Unboxed 4x2 Destinations Grid (Mirrors DesignMind's #benefits Grid with Orange Icon Badges & Faint Swirl) -->
+      <section id="destinations" class="hv-cream-section hv-benefits-band" aria-labelledby="destinations-heading">
+        <svg class="hv-swirl-watermark" viewBox="0 0 260 260" fill="none" aria-hidden="true">
+          <path
+            d="M42 28C118 22 212 68 206 146C201 206 144 236 94 218C52 203 34 156 54 122C71 93 114 86 138 106C156 121 154 150 134 162"
+            stroke="#ECE7D7"
+            stroke-width="26"
+            stroke-linecap="round"
+          />
+        </svg>
+
+        <div class="hv-rail hv-benefits-inner">
+          <h2 id="destinations-heading" class="hv-band-title">
+            Eight Cozy Destinations,<br>
+            Crafted for the Season
           </h2>
-          <p class="hv-band-subtitle">
-            Everything in the village is open and synced to Philippine Time. Adjust visuals,
-            sound, and motion anytime to feel right at home.
+
+          <div v-if="worldStore.config?.destinations.length" class="hv-benefits-grid">
+            <button
+              v-for="dest in worldStore.config.destinations"
+              :key="dest.id"
+              type="button"
+              class="hv-benefit-item"
+              :class="{ 'hv-benefit-item--active': worldStore.focusedLandmark === dest.id }"
+              @click="focusDestinationInWorld(dest.id)"
+            >
+              <span class="hv-orange-badge" aria-hidden="true">
+                <component :is="destinationIcons[dest.id]" :size="22" />
+              </span>
+              <h3 class="hv-benefit-title">{{ dest.name }}</h3>
+              <p class="hv-benefit-desc">{{ dest.tagline }}</p>
+              <span class="hv-benefit-link">
+                <span>Visit in Village</span>
+                <ArrowRight :size="14" aria-hidden="true" />
+              </span>
+            </button>
+          </div>
+
+          <p v-else-if="!worldStore.loading" class="hv-empty-note">
+            Village destinations will appear as soon as the connection is ready.
           </p>
         </div>
+      </section>
 
-        <div class="hv-emerald-grid">
-          <!-- Translucent Dark Emerald Glass Card (Live Village Status) -->
-          <article class="hv-card-glass">
-            <div class="hv-card-head">
-              <span class="hv-card-kicker">LIVE VILLAGE STATUS</span>
-              <h3 class="hv-card-title hv-card-title--light">Village Clock &amp; Connection</h3>
-            </div>
-
-            <div v-if="worldStore.loading" class="hv-state-dark" role="status" aria-live="polite">
-              Connecting to the Christmas Village…
-            </div>
-
-            <div
-              v-else-if="worldStore.errorMessage"
-              class="hv-state-dark hv-state-dark--error"
-              role="alert"
-            >
-              <p>We could not connect to the village right now. Please try again in a moment.</p>
-              <button type="button" class="hv-pill-btn hv-pill-btn--light" @click="reloadConfig">
-                <RefreshCw :size="15" aria-hidden="true" />
-                <span>Try Again</span>
+      <!-- 6. Centered Inset Rounded Dark Emerald Spotlight Card (Mirrors DesignMind's #testimonial Banner) -->
+      <section id="letters" class="hv-cream-section hv-inset-band" aria-labelledby="letters-heading">
+        <div class="hv-rail">
+          <article class="hv-inset-emerald-card">
+            <span class="hv-quote-mark" aria-hidden="true">“</span>
+            <h2 id="letters-heading" class="hv-inset-quote">
+              At the heart of the village waits a quiet wooden desk with wax-sealed
+              <em>Letters You Needed</em> — ready to open at your own pace, or to write a heartfelt
+              note for someone who needs it tonight.
+            </h2>
+            <div class="hv-inset-footer">
+              <button
+                type="button"
+                class="hv-pill-btn hv-pill-btn--primary"
+                @click="focusDestinationInWorld('letter-house')"
+              >
+                <MailOpen :size="15" aria-hidden="true" />
+                <span>Visit The Letter House</span>
               </button>
+              <span class="hv-inset-signature">HolidayVerse · Letters You Needed</span>
             </div>
-
-            <ul v-else-if="worldStore.config && worldStore.health" class="hv-check-list">
-              <li>
-                <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
-                <div>
-                  <span class="hv-check-label">Village Status</span>
-                  <strong class="hv-check-value">
-                    {{ worldStore.health.status === 'ok' ? 'Online & Ready' : 'Refreshing…' }}
-                  </strong>
-                </div>
-              </li>
-              <li>
-                <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
-                <div>
-                  <span class="hv-check-label">Current Philippine Time</span>
-                  <strong class="hv-check-value">
-                    {{ formatFriendlyManilaTime(worldStore.health.server_time_manila) }}
-                  </strong>
-                </div>
-              </li>
-              <li>
-                <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
-                <div>
-                  <span class="hv-check-label">New Year Celebration</span>
-                  <strong class="hv-check-value">
-                    {{ formatFriendlyManilaTime(worldStore.config.new_year_target_iso) }} (Philippine Time)
-                  </strong>
-                </div>
-              </li>
-              <li>
-                <span class="hv-check-icon"><Check :size="14" aria-hidden="true" /></span>
-                <div>
-                  <span class="hv-check-label">Your Device View</span>
-                  <strong class="hv-check-value">
-                    {{
-                      worldStore.webgl.supported
-                        ? `3D Village Ready (Suggested: ${QUALITY_LABELS[worldStore.webgl.recommendedPreset]})`
-                        : 'Cozy 2D Village Map Mode'
-                    }}
-                  </strong>
-                </div>
-              </li>
-            </ul>
-
-            <div v-else class="hv-state-dark">Getting village details ready…</div>
           </article>
+        </div>
+      </section>
 
-          <!-- High-Contrast Solid White Card (Visitor Comfort) -->
-          <article id="comfort" class="hv-card-white">
-            <div class="hv-card-head">
-              <div class="hv-card-head-row">
-                <span class="hv-card-kicker hv-card-kicker--green">YOUR COMFORT</span>
-                <span class="hv-loved-badge">SAVED HERE</span>
+      <!-- 7. Full-Bleed Dark Emerald 2-Card Contrast Band (Mirrors DesignMind's Signature #pricing Dark Glass vs Solid Light Card) -->
+      <section id="comfort" class="hv-dark-compare-band" aria-labelledby="comfort-section-heading">
+        <div class="hv-rail hv-dark-compare-inner">
+          <h2 id="comfort-section-heading" class="hv-band-title hv-band-title--light">
+            Live Village Status &amp; Your Comfort
+          </h2>
+
+          <div class="hv-compare-grid">
+            <!-- Left Card: Dark Frosted Glass (DesignMind Standard Card Twin) -->
+            <article class="hv-compare-card hv-compare-card--glass" aria-labelledby="status-card-heading">
+              <div class="hv-compare-head">
+                <span class="hv-compare-kicker hv-compare-kicker--light">Live Village</span>
+                <h3 id="status-card-heading" class="hv-compare-big hv-compare-big--light">
+                  {{ worldStore.health?.status === 'ok' ? 'Online & Synced' : 'Connecting…' }}
+                </h3>
+                <p class="hv-compare-sub hv-compare-sub--light">
+                  Synced live to Philippine Time (UTC+8)
+                </p>
               </div>
-              <h3 class="hv-card-title">Customize Your Visit</h3>
-              <p class="hv-card-desc">
-                Choose the visual quality, winter sounds, and motion feel that work best for you.
-              </p>
-            </div>
 
-            <div class="hv-control-group">
-              <span id="quality-label" class="hv-control-label">Visual Quality</span>
-              <div class="hv-segmented" role="group" aria-labelledby="quality-label">
+              <div v-if="worldStore.loading" class="hv-state-dark" role="status" aria-live="polite">
+                Connecting to the Christmas Village…
+              </div>
+
+              <div
+                v-else-if="worldStore.errorMessage"
+                class="hv-state-dark hv-state-dark--error"
+                role="alert"
+              >
+                <p>Unable to connect right now. Please try again in a moment.</p>
+              </div>
+
+              <ul v-else-if="worldStore.config && worldStore.health" class="hv-compare-list">
+                <li>
+                  <span class="hv-dot-check hv-dot-check--bright"><Check :size="13" aria-hidden="true" /></span>
+                  <span>
+                    Current PHT:
+                    <strong>{{ formatFriendlyManilaTime(worldStore.health.server_time_manila) }}</strong>
+                  </span>
+                </li>
+                <li>
+                  <span class="hv-dot-check hv-dot-check--bright"><Check :size="13" aria-hidden="true" /></span>
+                  <span>
+                    New Year 2027:
+                    <strong>{{ formatFriendlyManilaTime(worldStore.config.new_year_target_iso) }}</strong>
+                  </span>
+                </li>
+                <li>
+                  <span class="hv-dot-check hv-dot-check--bright"><Check :size="13" aria-hidden="true" /></span>
+                  <span>
+                    Active View:
+                    <strong>
+                      {{
+                        worldStore.webgl.supported
+                          ? `3D Ready (${QUALITY_LABELS[worldStore.webgl.recommendedPreset]})`
+                          : 'Cozy 2D Village Map'
+                      }}
+                    </strong>
+                  </span>
+                </li>
+                <li>
+                  <span class="hv-dot-check hv-dot-check--bright"><Check :size="13" aria-hidden="true" /></span>
+                  <span>All 8 seasonal destinations open · No account required</span>
+                </li>
+              </ul>
+
+              <div class="hv-compare-cta-wrap">
                 <button
-                  v-for="preset in QUALITY_PRESETS"
-                  :key="preset"
                   type="button"
-                  class="hv-seg-btn"
-                  :class="{ 'hv-seg-btn--active': worldStore.qualityPreset === preset }"
-                  :aria-pressed="worldStore.qualityPreset === preset"
-                  @click="onSelectQuality(preset)"
+                  class="hv-pill-btn hv-pill-btn--primary hv-pill-btn--full"
+                  @click="reloadConfig"
                 >
-                  {{ QUALITY_LABELS[preset] }}
+                  <RefreshCw :size="15" aria-hidden="true" />
+                  <span>Refresh Live Clock</span>
                 </button>
               </div>
-            </div>
+            </article>
 
-            <div class="hv-toggle-stack">
-              <button
-                type="button"
-                class="hv-toggle-btn"
-                :class="{ 'hv-toggle-btn--on': worldStore.audioEnabled }"
-                :aria-pressed="worldStore.audioEnabled"
-                @click="worldStore.setAudioEnabled(!worldStore.audioEnabled)"
-              >
-                <Volume2 v-if="worldStore.audioEnabled" :size="17" aria-hidden="true" />
-                <VolumeX v-else :size="17" aria-hidden="true" />
-                <span>
-                  {{ worldStore.audioEnabled ? 'Winter Sounds: On' : 'Winter Sounds: Off' }}
-                </span>
-              </button>
+            <!-- Right Card: Solid Light Contrast Card (DesignMind Pro Card Twin with Top-Right Pill Badge) -->
+            <article class="hv-compare-card hv-compare-card--light" aria-labelledby="comfort-card-heading">
+              <span class="hv-loved-pill">SAVED ON THIS DEVICE</span>
 
-              <button
-                type="button"
-                class="hv-toggle-btn"
-                :class="{ 'hv-toggle-btn--on': worldStore.reducedMotion }"
-                :aria-pressed="worldStore.reducedMotion"
-                @click="worldStore.setReducedMotion(!worldStore.reducedMotion)"
-              >
-                <ShieldCheck :size="17" aria-hidden="true" />
-                <span>
-                  {{ worldStore.reducedMotion ? 'Gentle Motion: On' : 'Gentle Motion: Off' }}
-                </span>
-              </button>
-            </div>
+              <div class="hv-compare-head">
+                <span class="hv-compare-kicker">Your Comfort</span>
+                <h3 id="comfort-card-heading" class="hv-compare-big">Customize Your Visit</h3>
+                <p class="hv-compare-sub">Adjust visuals, sound, and motion anytime</p>
+              </div>
 
-            <p class="hv-card-footnote">
-              Saved only on this device. No account or sign-up needed.
-            </p>
-          </article>
+              <div class="hv-comfort-controls">
+                <div class="hv-control-group">
+                  <span id="quality-label" class="hv-control-label">Visual Quality</span>
+                  <div class="hv-segmented" role="group" aria-labelledby="quality-label">
+                    <button
+                      v-for="preset in QUALITY_PRESETS"
+                      :key="preset"
+                      type="button"
+                      class="hv-seg-btn"
+                      :class="{ 'hv-seg-btn--active': worldStore.qualityPreset === preset }"
+                      :aria-pressed="worldStore.qualityPreset === preset"
+                      @click="onSelectQuality(preset)"
+                    >
+                      {{ QUALITY_LABELS[preset] }}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  class="hv-toggle-row"
+                  :class="{ 'hv-toggle-row--on': worldStore.audioEnabled }"
+                  :aria-pressed="worldStore.audioEnabled"
+                  @click="worldStore.setAudioEnabled(!worldStore.audioEnabled)"
+                >
+                  <span class="hv-dot-check hv-dot-check--dark">
+                    <Volume2 v-if="worldStore.audioEnabled" :size="13" aria-hidden="true" />
+                    <VolumeX v-else :size="13" aria-hidden="true" />
+                  </span>
+                  <span>{{ worldStore.audioEnabled ? 'Winter Sounds: On' : 'Winter Sounds: Off' }}</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="hv-toggle-row"
+                  :class="{ 'hv-toggle-row--on': worldStore.reducedMotion }"
+                  :aria-pressed="worldStore.reducedMotion"
+                  @click="worldStore.setReducedMotion(!worldStore.reducedMotion)"
+                >
+                  <span class="hv-dot-check hv-dot-check--dark">
+                    <ShieldCheck :size="13" aria-hidden="true" />
+                  </span>
+                  <span>{{ worldStore.reducedMotion ? 'Gentle Motion: On' : 'Gentle Motion: Off' }}</span>
+                </button>
+
+                <button
+                  v-if="worldStore.webgl.supported"
+                  type="button"
+                  class="hv-toggle-row"
+                  :class="{ 'hv-toggle-row--on': worldStore.isFallback2DMode }"
+                  :aria-pressed="worldStore.isFallback2DMode"
+                  @click="worldStore.setPrefer2DFallback(!worldStore.isFallback2DMode)"
+                >
+                  <span class="hv-dot-check hv-dot-check--dark">
+                    <Compass :size="13" aria-hidden="true" />
+                  </span>
+                  <span>{{ worldStore.isFallback2DMode ? 'Using Cozy 2D Map' : 'Switch to Cozy 2D Map' }}</span>
+                </button>
+              </div>
+
+              <div class="hv-compare-cta-wrap">
+                <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary hv-pill-btn--full">
+                  <span>Jump to 3D Village</span>
+                </a>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
 
-      <!-- Editorial Destination Directory on Warm Cream with Hairline Rules & Vermilion Icon Badges -->
-      <section id="destinations" class="hv-section" aria-labelledby="destinations-heading">
-        <div class="hv-section-intro">
-          <h2 id="destinations-heading" class="hv-section-title">Eight Village Destinations</h2>
-          <p class="hv-section-lead">
-            Every landmark across the village holds a distinct seasonal experience — walk there in
-            3D or visit directly from the accessible 2D map.
-          </p>
+      <!-- 8. Full-Bleed Pure White Oversized Uppercase Green Marquee (Mirrors DesignMind's Giant White Ticker) -->
+      <section class="hv-big-marquee-band" aria-label="HolidayVerse destinations ticker">
+        <div
+          class="hv-big-marquee-track"
+          :class="{ 'hv-big-marquee-track--gentle': worldStore.reducedMotion }"
+        >
+          <div class="hv-big-marquee-group">
+            <span
+              v-for="label in marqueeDestinations"
+              :key="`big-a-${label}`"
+              class="hv-big-marquee-item"
+            >
+              <span>{{ label }}</span>
+              <span class="hv-big-marquee-star" aria-hidden="true">*</span>
+            </span>
+          </div>
+          <div class="hv-big-marquee-group" aria-hidden="true">
+            <span
+              v-for="label in marqueeDestinations"
+              :key="`big-b-${label}`"
+              class="hv-big-marquee-item"
+            >
+              <span>{{ label }}</span>
+              <span class="hv-big-marquee-star" aria-hidden="true">*</span>
+            </span>
+          </div>
         </div>
+      </section>
 
-        <ul v-if="worldStore.config?.destinations.length" class="hv-editorial-list">
-          <li
-            v-for="dest in worldStore.config.destinations"
-            :key="dest.id"
-            class="hv-editorial-row"
-          >
-            <div class="hv-row-left">
-              <span class="hv-icon-chip" aria-hidden="true">
-                <component :is="destinationIcons[dest.id]" :size="20" />
-              </span>
-              <div class="hv-row-copy">
-                <h3 class="hv-row-title">{{ dest.name }}</h3>
-                <p class="hv-row-tagline">{{ dest.tagline }}</p>
+      <!-- 9. Warm Cream Common Questions Accordion (Mirrors DesignMind's #faqs Stack) -->
+      <section id="faqs" class="hv-cream-section hv-faq-band" aria-labelledby="faq-heading">
+        <div class="hv-rail hv-faq-inner">
+          <h2 id="faq-heading" class="hv-band-title">Common Questions</h2>
+
+          <div class="hv-faq-list">
+            <div
+              v-for="(item, idx) in FAQ_ITEMS"
+              :key="item.q"
+              class="hv-faq-item"
+              :class="{ 'hv-faq-item--open': openFaqIndex === idx }"
+            >
+              <button
+                type="button"
+                class="hv-faq-trigger"
+                :aria-expanded="openFaqIndex === idx"
+                @click="toggleFaq(idx)"
+              >
+                <span>{{ item.q }}</span>
+                <span class="hv-faq-icon" aria-hidden="true">
+                  <Minus v-if="openFaqIndex === idx" :size="18" />
+                  <Plus v-else :size="18" />
+                </span>
+              </button>
+              <div v-if="openFaqIndex === idx" class="hv-faq-answer">
+                <p>{{ item.a }}</p>
               </div>
             </div>
-            <div class="hv-row-actions">
-              <button
-                type="button"
-                class="hv-focus-link"
-                @click="focusDestinationInWorld(dest.id)"
-              >
-                View in Village
-              </button>
-              <span
-                v-if="dest.status !== 'available'"
-                class="hv-status-pill"
-                :class="`hv-status-pill--${dest.status}`"
-              >
-                {{ formatStatusLabel(dest.status) }}
-              </span>
-            </div>
-          </li>
-        </ul>
-
-        <p v-else-if="!worldStore.loading" class="hv-empty-note">
-          Village destinations will appear as soon as the connection is ready.
-        </p>
-      </section>
-
-      <!-- Uppercase Evergreen Marquee Ticker (always sleek single-row; slows calmly under Gentle Motion) -->
-      <section class="hv-marquee-wrap" aria-label="HolidayVerse destinations ticker">
-        <div
-          class="hv-marquee-track"
-          :class="{ 'hv-marquee-track--gentle': worldStore.reducedMotion }"
-        >
-          <div class="hv-marquee-group">
-            <span
-              v-for="label in marqueeDestinations"
-              :key="`a-${label}`"
-              class="hv-marquee-item"
-            >
-              <span>{{ label }}</span>
-              <span class="hv-marquee-star" aria-hidden="true">*</span>
-            </span>
-          </div>
-          <div class="hv-marquee-group" aria-hidden="true">
-            <span
-              v-for="label in marqueeDestinations"
-              :key="`b-${label}`"
-              class="hv-marquee-item"
-            >
-              <span>{{ label }}</span>
-              <span class="hv-marquee-star" aria-hidden="true">*</span>
-            </span>
           </div>
         </div>
       </section>
 
-      <!-- Rounded Dark-Emerald Spotlight Banner for the Centerpiece: Letters You Needed -->
-      <section id="letters" class="hv-spotlight" aria-labelledby="letters-heading">
-        <div class="hv-spotlight-mark" aria-hidden="true">“</div>
-        <h2 id="letters-heading" class="hv-spotlight-title">
-          The Letter House — <em>Letters You Needed</em>
-        </h2>
-        <p class="hv-spotlight-body">
-          At the heart of the village sits a quiet wooden desk with wax-sealed envelopes across
-          eight heartfelt themes — from <em>For the Tired</em> and <em>For the Overthinkers</em>
-          to <em>New Beginnings</em>. Step inside, break the seal, and read at your own pace.
-        </p>
-        <div class="hv-spotlight-meta">
-          <span>Open Now · Visit The Letter House above to open a letter</span>
+      <!-- 10. Centered Inset Dark Emerald Bottom CTA Card (Mirrors DesignMind's Bottom CTA Card) -->
+      <section class="hv-cream-section hv-cta-band" aria-labelledby="bottom-cta-heading">
+        <div class="hv-rail">
+          <div class="hv-cta-emerald-card">
+            <h2 id="bottom-cta-heading" class="hv-cta-title">
+              Ready to step into the winter village?
+            </h2>
+            <a href="#village-world" class="hv-pill-btn hv-pill-btn--primary hv-pill-btn--lg">
+              <span>Enter 3D Village</span>
+            </a>
+          </div>
         </div>
       </section>
     </main>
 
-    <footer class="hv-footer">
-      <div class="hv-footer-brand">
-        <HvBrandMark :size="28" />
-        <span class="hv-wordmark-text">
-          <span class="hv-wordmark-serif">HolidayVerse 2026</span>
-        </span>
+    <!-- 11. Minimal 2-Column Editorial Footer (Mirrors DesignMind's Footer) -->
+    <footer class="hv-footer-band">
+      <div class="hv-rail hv-footer">
+        <div class="hv-footer-left">
+          <a href="#top" class="hv-wordmark">
+            <HvBrandMark :size="30" />
+            <span class="hv-wordmark-serif hv-footer-wordmark">HolidayVerse</span>
+          </a>
+          <p class="hv-footer-tagline">
+            Warmth crafted for the 2026 Christmas &amp; New Year season · Philippine Time (UTC+8)
+          </p>
+          <p class="hv-footer-copy">HolidayVerse 2026 · Open to everyone, no sign-up required.</p>
+        </div>
+
+        <div class="hv-footer-cols" aria-label="Footer navigation">
+          <div class="hv-footer-col">
+            <a href="#village-world">3D Village</a>
+            <a href="#destinations">Destinations</a>
+            <a href="#letters">Letter House</a>
+          </div>
+          <div class="hv-footer-col">
+            <a href="#comfort">Comfort &amp; Status</a>
+            <a href="#faqs">Common Questions</a>
+            <a href="#village-world" @click.prevent="focusDestinationInWorld('cozy-cabin')">
+              Cozy Cabin Hangout
+            </a>
+          </div>
+        </div>
       </div>
-      <p class="hv-footer-note">
-        Made with warmth for the 2026 Christmas &amp; New Year Season · Philippine Time
-      </p>
     </footer>
   </div>
 </template>
 
 <style scoped>
 .hv-page {
+  --hv-rail-max: 1340px;
+  --hv-rail-pad: clamp(1.25rem, 3.4vw, 3.125rem);
   min-height: 100vh;
   overflow-x: clip;
   background-color: var(--hv-bg-cream);
   color: var(--hv-ink-body);
 }
 
-/* Navigation */
+/* Shared 1340px Centered Editorial Rail (Matches DesignMind's 1340px Rail with Full-Bleed Outer Color Bands) */
+.hv-rail {
+  width: 100%;
+  max-width: calc(var(--hv-rail-max) + var(--hv-rail-pad) * 2);
+  margin: 0 auto;
+  padding-left: var(--hv-rail-pad);
+  padding-right: var(--hv-rail-pad);
+}
+
+/* 1. Top Navigation */
 .hv-nav-wrap {
   position: sticky;
   top: 0;
   z-index: 20;
+  width: 100%;
   background: rgba(248, 245, 241, 0.94);
   backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(228, 228, 228, 0.7);
   transform: translateZ(0);
 }
 
 .hv-nav {
-  max-width: var(--hv-container-max);
+  width: 100%;
+  max-width: calc(var(--hv-rail-max) + var(--hv-rail-pad) * 2);
   margin: 0 auto;
-  padding: 0.95rem max(var(--hv-space-4), env(safe-area-inset-left)) 0.95rem
-    max(var(--hv-space-4), env(safe-area-inset-right));
+  padding: 1.25rem max(var(--hv-rail-pad), env(safe-area-inset-right)) 1.25rem
+    max(var(--hv-rail-pad), env(safe-area-inset-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--hv-space-3);
+  gap: 1.5rem;
 }
 
 .hv-wordmark {
   display: inline-flex;
   align-items: center;
-  gap: clamp(0.4rem, 1.4vw, 0.55rem);
+  gap: 0.55rem;
   min-width: 0;
-  color: var(--hv-ink-primary);
   text-decoration: none;
 }
 
@@ -484,76 +647,79 @@ onMounted(() => {
   text-decoration: none;
 }
 
-.hv-wordmark-text {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.16rem;
-  min-width: 0;
-}
-
 .hv-wordmark-serif {
   font-family: var(--hv-font-editorial);
-  font-size: clamp(1.38rem, 4.3vw, 1.9rem);
+  font-size: clamp(1.55rem, 3vw, 2.05rem);
   line-height: 1;
-  color: var(--hv-ink-primary);
-  letter-spacing: -0.01em;
+  color: var(--hv-brand-green);
+  letter-spacing: -0.015em;
   white-space: nowrap;
+}
+
+.hv-nav-right {
+  display: flex;
+  align-items: center;
+  gap: clamp(1.25rem, 2.8vw, 2.75rem);
 }
 
 .hv-nav-links {
   display: flex;
   align-items: center;
-  gap: var(--hv-space-5);
+  gap: clamp(1.25rem, 2.4vw, 2.5rem);
 }
 
 .hv-nav-links a {
   color: var(--hv-ink-body);
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .hv-nav-links a:hover {
   color: var(--hv-brand-green);
 }
 
-.hv-nav-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--hv-space-4);
-}
-
 .hv-nav-tag {
-  font-size: var(--hv-text-xs);
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--hv-ink-primary);
+  white-space: nowrap;
 }
 
-/* Pill Buttons */
+/* Signature Pill Buttons */
 .hv-pill-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: var(--hv-touch-min);
-  padding: 0.7rem 1.45rem;
+  min-height: 46px;
+  padding: 0.68rem 1.65rem;
   border-radius: var(--hv-radius-pill);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   line-height: 1.2;
   white-space: nowrap;
-  text-align: center;
-  flex-shrink: 0;
   border: 1px solid transparent;
   text-decoration: none;
   transition:
     background-color var(--hv-duration-fast) var(--hv-ease-out),
-    transform var(--hv-duration-fast) var(--hv-ease-out),
-    border-color var(--hv-duration-fast) var(--hv-ease-out);
+    transform var(--hv-duration-fast) var(--hv-ease-out);
 }
 
 .hv-pill-btn:hover {
   text-decoration: none;
+}
+
+.hv-pill-btn--lg {
+  min-height: 50px;
+  padding: 0.78rem 2rem;
+  font-size: 0.98rem;
+}
+
+.hv-pill-btn--full {
+  width: 100%;
+  min-height: 50px;
 }
 
 .hv-pill-btn--primary {
@@ -563,307 +729,535 @@ onMounted(() => {
 
 .hv-pill-btn--primary:hover {
   background-color: var(--hv-brand-green-hover);
+  transform: translateY(-1px);
 }
 
-.hv-pill-btn--outline {
-  background-color: transparent;
-  color: var(--hv-ink-primary);
-  border-color: var(--hv-border-ink);
-}
-
-.hv-pill-btn--outline:hover {
-  background-color: rgba(26, 26, 26, 0.05);
-}
-
-.hv-pill-btn--light {
-  background-color: var(--hv-bg-white);
-  color: var(--hv-brand-green);
-}
-
-/* Main Container */
+/* Main */
 .hv-main {
-  max-width: var(--hv-container-max);
-  margin: 0 auto;
-  padding: clamp(1.5rem, 4.5vw, 3rem) clamp(1rem, 4vw, 1.5rem) clamp(2.75rem, 6vw, 4.5rem);
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: clamp(2.5rem, 6vw, 4.5rem);
 }
 
-/* Split Hero */
+/* 2. Split 50/50 Hero Band */
+.hv-hero-band {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: var(--hv-bg-cream);
+  padding: clamp(1.25rem, 2.8vw, 2.5rem) 0 clamp(2rem, 3.8vw, 3.25rem);
+}
+
+.hv-hero-ambient {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(100px);
+  pointer-events: none;
+}
+
+.hv-hero-ambient--left {
+  width: 620px;
+  height: 620px;
+  left: -120px;
+  top: -80px;
+  background: rgba(217, 255, 137, 0.14);
+}
+
+.hv-hero-ambient--right {
+  width: 600px;
+  height: 600px;
+  right: -100px;
+  bottom: -140px;
+  background: rgba(255, 132, 68, 0.08);
+}
+
 .hv-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+  position: relative;
+  z-index: 1;
+  display: flex;
   align-items: center;
-  gap: clamp(1.75rem, 4.5vw, 3rem);
-  padding-top: clamp(0.25rem, 1.5vw, 1rem);
+  justify-content: space-between;
+  gap: clamp(1.5rem, 3.5vw, 3rem);
+  min-height: clamp(460px, calc(100vh - 210px), 600px);
 }
 
 .hv-hero-copy {
+  flex: 1 0 0;
   display: flex;
   flex-direction: column;
-  gap: clamp(0.85rem, 2.2vw, 1.15rem);
+  gap: 1.35rem;
   min-width: 0;
 }
 
-.hv-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  width: fit-content;
-  max-width: 100%;
-  padding: 0.38rem 0.85rem;
-  border-radius: var(--hv-radius-pill);
-  background: var(--hv-surface-cream-pill);
-  color: var(--hv-brand-green);
-  font-size: clamp(0.76rem, 3.2vw, 0.875rem);
-  font-weight: 600;
-}
-
 .hv-hero-title {
-  font-size: clamp(2.15rem, 8.6vw, 4rem);
+  font-size: clamp(2.55rem, 4.5vw, 4.15rem);
   font-weight: 500;
   color: var(--hv-brand-green);
-  letter-spacing: -0.035em;
-  line-height: 1.06;
+  letter-spacing: -0.032em;
+  line-height: 1.08;
 }
 
 .hv-hero-lead {
-  font-size: var(--hv-text-lead);
-  line-height: 1.5;
+  font-size: clamp(1.05rem, 1.45vw, 1.32rem);
+  line-height: 1.46;
   color: var(--hv-ink-body);
-  max-width: 560px;
+  max-width: 540px;
 }
 
 .hv-hero-lead em {
   font-family: var(--hv-font-editorial);
   font-style: italic;
-  font-size: 1.18em;
+  font-size: 1.15em;
   color: var(--hv-ink-primary);
 }
 
-.hv-hero-ctas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--hv-space-3);
-  padding-top: var(--hv-space-2);
+.hv-hero-actions {
+  padding-top: 0.5rem;
 }
 
-/* Animated 3D Hero Sculpture Stage */
 .hv-hero-visual {
+  flex: 1 0 0;
   display: flex;
   justify-content: center;
   align-items: center;
+  min-width: 0;
 }
 
-/* Fallback Banner */
-.hv-fallback-banner {
+/* 3. Full-Bleed Pure White Landmark Bar */
+.hv-logo-strip {
+  position: relative;
+  width: 100%;
+  background: #ffffff;
+  overflow: hidden;
+  padding: 2.1rem 0;
+}
+
+.hv-logo-strip::before,
+.hv-logo-strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(32px, 6vw, 96px);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hv-logo-strip::before {
+  left: 0;
+  background: linear-gradient(90deg, #ffffff 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.hv-logo-strip::after {
+  right: 0;
+  background: linear-gradient(270deg, #ffffff 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.hv-logo-track {
   display: flex;
   align-items: center;
-  gap: var(--hv-space-3);
-  padding: var(--hv-space-4) var(--hv-space-5);
-  border-radius: var(--hv-radius-md);
-  background: var(--hv-bg-white);
-  border: 1px solid var(--hv-border-light);
-  box-shadow: var(--hv-shadow-card);
-  font-size: var(--hv-text-sm);
-  color: var(--hv-ink-primary);
+  width: max-content;
+  will-change: transform;
+  animation: hv-marquee 34s linear infinite;
 }
 
-/* Deep Emerald Rounded Band */
-.hv-emerald-band {
-  background:
-    radial-gradient(circle at 18% 12%, rgba(0, 184, 101, 0.22), transparent 46%),
-    radial-gradient(circle at 86% 88%, rgba(0, 96, 52, 0.4), transparent 52%),
-    linear-gradient(145deg, var(--hv-bg-emerald-deep) 0%, var(--hv-bg-emerald-mid) 100%);
-  color: var(--hv-ink-on-dark);
-  border-radius: clamp(22px, 4vw, var(--hv-radius-xl));
-  padding: clamp(1.35rem, 4.5vw, 3.75rem);
+.hv-logo-strip:hover .hv-logo-track {
+  animation-play-state: paused;
+}
+
+.hv-logo-track--gentle {
+  animation-duration: 92s;
+}
+
+.hv-logo-group {
   display: flex;
-  flex-direction: column;
-  gap: clamp(1.25rem, 3.5vw, 2rem);
-  box-shadow: var(--hv-shadow-elevated);
+  align-items: center;
+  flex-shrink: 0;
+  gap: clamp(2.25rem, 4vw, 4.25rem);
+  padding-right: clamp(2.25rem, 4vw, 4.25rem);
 }
 
-.hv-band-header {
-  max-width: 680px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-3);
+.hv-logo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 40px;
+  padding: 0.35rem 0.5rem;
+  border: none;
+  background: transparent;
+  color: #9e9e9e;
+  font-family: var(--hv-font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  transition: color var(--hv-duration-fast) ease;
 }
 
-.hv-band-eyebrow {
-  font-size: var(--hv-text-xs);
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: var(--hv-brand-emerald-bright);
+.hv-logo-chip:hover {
+  color: var(--hv-brand-green);
 }
 
+/* Shared Section Headings */
 .hv-band-title {
-  color: var(--hv-ink-on-dark);
-  font-size: var(--hv-text-section);
+  text-align: center;
+  font-size: clamp(2rem, 3.6vw, 3.35rem);
+  font-weight: 500;
+  line-height: 1.14;
   letter-spacing: -0.025em;
-}
-
-.hv-band-subtitle {
-  color: var(--hv-ink-on-dark-muted);
-  font-size: var(--hv-text-base);
-}
-
-.hv-emerald-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: clamp(1rem, 3vw, 1.5rem);
-  align-items: stretch;
-}
-
-/* Dark Glass Card vs High-Contrast White Card */
-.hv-card-glass {
-  background: var(--hv-surface-dark-glass);
-  border: 1px solid var(--hv-border-on-dark);
-  border-radius: clamp(20px, 3.5vw, var(--hv-radius-lg));
-  padding: clamp(1.2rem, 3.5vw, 2rem);
-  backdrop-filter: blur(10px);
-  display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-5);
-  min-width: 0;
-}
-
-.hv-card-white {
-  background: var(--hv-bg-white);
-  color: var(--hv-ink-body);
-  border-radius: clamp(20px, 3.5vw, var(--hv-radius-lg));
-  padding: clamp(1.2rem, 3.5vw, 2rem);
-  box-shadow: var(--hv-shadow-card);
-  display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-4);
-  min-width: 0;
-}
-
-.hv-card-head {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.hv-card-head-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--hv-space-2);
-}
-
-.hv-card-kicker {
-  font-size: var(--hv-text-xs);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--hv-brand-emerald-bright);
-}
-
-.hv-card-kicker--green {
   color: var(--hv-brand-green);
 }
 
-.hv-loved-badge {
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--hv-radius-pill);
-  background: var(--hv-accent-vermilion-soft);
-  color: var(--hv-accent-vermilion);
-}
-
-.hv-card-title {
-  font-size: var(--hv-text-card);
-  color: var(--hv-brand-green);
-  letter-spacing: -0.03em;
-}
-
-.hv-card-title--light {
+.hv-band-title--light {
   color: var(--hv-ink-on-dark);
 }
 
-.hv-card-desc {
-  font-size: var(--hv-text-sm);
+/* 4. Full-Bleed Dark Emerald Interactive 3D Village Section */
+.hv-dark-world-band {
+  width: 100%;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(0, 184, 101, 0.2), transparent 44%),
+    radial-gradient(circle at 82% 88%, rgba(0, 96, 52, 0.36), transparent 50%),
+    linear-gradient(155deg, #00341c 0%, #032817 100%);
+  padding: clamp(3.5rem, 6.5vw, 5.5rem) 0 clamp(3.5rem, 6vw, 5rem);
+}
+
+.hv-dark-world-inner {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2rem, 3.8vw, 3.25rem);
+}
+
+.hv-world-stage {
+  width: 100%;
+}
+
+/* 5. Warm Cream Unboxed 4x2 Destinations Grid (DesignMind #benefits Style) */
+.hv-cream-section {
+  position: relative;
+  width: 100%;
+  background: var(--hv-bg-cream);
+}
+
+.hv-benefits-band {
+  overflow: hidden;
+  padding: clamp(4rem, 7vw, 6rem) 0 clamp(3.5rem, 6vw, 5rem);
+}
+
+.hv-swirl-watermark {
+  position: absolute;
+  top: 2rem;
+  right: -2rem;
+  width: clamp(180px, 22vw, 290px);
+  height: auto;
+  pointer-events: none;
+  opacity: 0.78;
+}
+
+.hv-benefits-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2.5rem, 5vw, 4.25rem);
+}
+
+.hv-benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(2.25rem, 4.5vw, 3.75rem) clamp(1.75rem, 3.2vw, 3rem);
+}
+
+.hv-benefit-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.25rem;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: var(--hv-ink-body);
+  border-radius: 16px;
+  transition: transform var(--hv-duration-fast) var(--hv-ease-out);
+}
+
+.hv-benefit-item:hover {
+  transform: translateY(-3px);
+}
+
+.hv-orange-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--hv-accent-vermilion);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 22px rgba(255, 67, 16, 0.22);
+  margin-bottom: 0.35rem;
+}
+
+.hv-benefit-item--active .hv-orange-badge {
+  background: var(--hv-brand-green);
+  box-shadow: 0 10px 22px rgba(0, 96, 52, 0.24);
+}
+
+.hv-benefit-title {
+  font-size: clamp(1.2rem, 1.5vw, 1.42rem);
+  font-weight: 500;
+  color: var(--hv-ink-primary);
+  letter-spacing: -0.02em;
+}
+
+.hv-benefit-desc {
+  font-size: 0.94rem;
+  line-height: 1.55;
   color: var(--hv-ink-secondary);
 }
 
-.hv-check-list {
+.hv-benefit-link {
+  margin-top: auto;
+  padding-top: 0.2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--hv-brand-green);
+  opacity: 0.85;
+  transition: opacity var(--hv-duration-fast) ease, gap var(--hv-duration-fast) ease;
+}
+
+.hv-benefit-item:hover .hv-benefit-link {
+  opacity: 1;
+  gap: 0.55rem;
+}
+
+.hv-empty-note {
+  text-align: center;
+  font-size: var(--hv-text-sm);
+  color: var(--hv-ink-muted);
+}
+
+/* 6. Centered Inset Rounded Dark Emerald Spotlight Card */
+.hv-inset-band {
+  padding: clamp(1.5rem, 3vw, 2.5rem) 0 clamp(4rem, 7vw, 6rem);
+}
+
+.hv-inset-emerald-card {
+  width: 100%;
+  border-radius: clamp(28px, 3.8vw, 48px);
+  background:
+    radial-gradient(circle at 78% 22%, rgba(0, 184, 101, 0.26), transparent 46%),
+    radial-gradient(circle at 18% 82%, rgba(0, 96, 52, 0.35), transparent 50%),
+    linear-gradient(145deg, #032817 0%, #021f12 100%);
+  color: var(--hv-ink-on-dark);
+  padding: clamp(3rem, 6.5vw, 5.75rem) clamp(1.5rem, 5vw, 4rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1.85rem;
+  box-shadow: 0 26px 60px rgba(3, 40, 23, 0.16);
+}
+
+.hv-quote-mark {
+  font-family: var(--hv-font-editorial);
+  font-size: 4.5rem;
+  line-height: 0.5;
+  color: var(--hv-accent-vermilion);
+}
+
+.hv-inset-quote {
+  max-width: 880px;
+  font-family: var(--hv-font-display);
+  font-size: clamp(1.5rem, 2.75vw, 2.45rem);
+  font-weight: 500;
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.hv-inset-quote em {
+  font-family: var(--hv-font-editorial);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.hv-inset-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.hv-inset-signature {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(247, 245, 240, 0.72);
+}
+
+/* 7. Full-Bleed Dark Emerald 2-Card Comparison Band (DesignMind #pricing Signature) */
+.hv-dark-compare-band {
+  width: 100%;
+  background:
+    radial-gradient(circle at 82% 20%, rgba(0, 184, 101, 0.24), transparent 45%),
+    radial-gradient(circle at 16% 82%, rgba(0, 96, 52, 0.34), transparent 48%),
+    linear-gradient(155deg, #032817 0%, #021d11 100%);
+  padding: clamp(4.25rem, 7.5vw, 6.75rem) 0;
+}
+
+.hv-dark-compare-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(2.25rem, 4vw, 3.5rem);
+}
+
+.hv-compare-grid {
+  width: 100%;
+  max-width: 1080px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(1.5rem, 2.8vw, 2.25rem);
+  align-items: stretch;
+}
+
+.hv-compare-card {
+  position: relative;
+  border-radius: clamp(28px, 3vw, 40px);
+  padding: clamp(2rem, 3.6vw, 3.25rem) clamp(1.65rem, 3.4vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1.65rem;
+  min-width: 0;
+}
+
+.hv-compare-card--glass {
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(10px);
+  color: var(--hv-ink-on-dark);
+}
+
+.hv-compare-card--light {
+  background: #eaece8;
+  color: var(--hv-ink-primary);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.22);
+}
+
+.hv-loved-pill {
+  position: absolute;
+  top: 1.35rem;
+  right: 1.5rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.3rem 0.78rem;
+  border-radius: var(--hv-radius-pill);
+  border: 1px solid rgba(26, 26, 26, 0.14);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--hv-ink-primary);
+}
+
+.hv-compare-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.6rem;
+}
+
+.hv-compare-kicker {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--hv-ink-primary);
+}
+
+.hv-compare-kicker--light {
+  color: var(--hv-ink-on-dark);
+}
+
+.hv-compare-big {
+  font-size: clamp(1.85rem, 2.8vw, 2.55rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  color: var(--hv-ink-primary);
+}
+
+.hv-compare-big--light {
+  color: #ffffff;
+}
+
+.hv-compare-sub {
+  font-size: 0.9rem;
+  color: var(--hv-ink-secondary);
+}
+
+.hv-compare-sub--light {
+  color: var(--hv-ink-on-dark-muted);
+}
+
+.hv-compare-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
+  gap: 0.95rem;
 }
 
-.hv-check-list li {
+.hv-compare-list li {
   display: flex;
-  align-items: flex-start;
-  gap: var(--hv-space-3);
-  padding-bottom: var(--hv-space-3);
-  border-bottom: 1px solid var(--hv-border-on-dark);
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.94rem;
+  line-height: 1.45;
+  color: rgba(247, 245, 240, 0.9);
 }
 
-.hv-check-list li:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
+.hv-compare-list strong {
+  color: #ffffff;
+  font-weight: 600;
 }
 
-.hv-check-icon {
+.hv-dot-check {
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  margin-top: 2px;
   border-radius: 50%;
-  background: rgba(0, 184, 101, 0.2);
-  color: var(--hv-brand-emerald-bright);
   display: grid;
   place-items: center;
 }
 
-.hv-check-label {
-  display: block;
-  font-size: var(--hv-text-xs);
-  color: var(--hv-ink-on-dark-muted);
+.hv-dot-check--bright {
+  background: var(--hv-brand-emerald-bright);
+  color: #022012;
 }
 
-.hv-check-value {
-  display: block;
-  font-size: var(--hv-text-sm);
-  color: var(--hv-ink-on-dark);
-  font-weight: 600;
-  word-break: break-word;
+.hv-dot-check--dark {
+  background: #1a1a1a;
+  color: #ffffff;
 }
 
-.hv-mono {
-  font-family: var(--hv-font-mono);
-}
-
-.hv-state-dark {
-  font-size: var(--hv-text-sm);
-  color: var(--hv-ink-on-dark-muted);
+.hv-comfort-controls {
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-3);
+  gap: 0.75rem;
 }
 
-.hv-state-dark--error {
-  color: var(--hv-status-error-on-dark);
-}
-
-/* Controls Inside White Card */
 .hv-control-group {
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-2);
+  gap: 0.4rem;
+  margin-bottom: 0.25rem;
 }
 
 .hv-control-label {
-  font-size: var(--hv-text-sm);
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--hv-ink-primary);
 }
@@ -871,11 +1265,11 @@ onMounted(() => {
 .hv-segmented {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--hv-space-2);
+  gap: 0.25rem;
   padding: 4px;
   border-radius: var(--hv-radius-pill);
-  background: var(--hv-bg-cream);
-  border: 1px solid var(--hv-border-light);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(26, 26, 26, 0.12);
 }
 
 .hv-seg-btn {
@@ -883,220 +1277,71 @@ onMounted(() => {
   border-radius: var(--hv-radius-pill);
   background: transparent;
   color: var(--hv-ink-body);
-  font-size: clamp(0.78rem, 3vw, 0.875rem);
+  font-size: 0.84rem;
   font-weight: 600;
-  min-height: 40px;
-  padding: 0.4rem 0.45rem;
+  min-height: 38px;
+  padding: 0.35rem 0.5rem;
   white-space: nowrap;
-  transition: background-color var(--hv-duration-fast) var(--hv-ease-out);
+  transition: background-color var(--hv-duration-fast) ease;
 }
 
 .hv-seg-btn--active {
   background: var(--hv-brand-green);
-  color: var(--hv-ink-on-brand);
+  color: #ffffff;
 }
 
-.hv-toggle-stack {
+.hv-toggle-row {
   display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-2);
-}
-
-.hv-toggle-btn {
-  display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.75rem;
   width: 100%;
-  padding: 0.7rem 1.1rem;
+  min-height: 44px;
+  padding: 0.45rem 0.75rem;
   border-radius: var(--hv-radius-pill);
-  border: 1px solid var(--hv-border-light);
-  background: var(--hv-bg-cream);
+  border: 1px solid rgba(26, 26, 26, 0.1);
+  background: rgba(255, 255, 255, 0.65);
   color: var(--hv-ink-primary);
-  font-size: var(--hv-text-sm);
-  font-weight: 600;
+  font-size: 0.92rem;
+  font-weight: 500;
   text-align: left;
   transition:
-    background-color var(--hv-duration-fast) var(--hv-ease-out),
-    border-color var(--hv-duration-fast) var(--hv-ease-out);
+    background-color var(--hv-duration-fast) ease,
+    border-color var(--hv-duration-fast) ease;
 }
 
-.hv-toggle-btn--on {
-  background: var(--hv-brand-green);
+.hv-toggle-row:hover {
+  background: #ffffff;
   border-color: var(--hv-brand-green);
-  color: var(--hv-ink-on-brand);
 }
 
-.hv-card-footnote {
+.hv-toggle-row--on .hv-dot-check--dark {
+  background: var(--hv-brand-green);
+}
+
+.hv-compare-cta-wrap {
   margin-top: auto;
-  font-size: var(--hv-text-xs);
-  color: var(--hv-ink-muted);
+  padding-top: 0.5rem;
 }
 
-/* Editorial Destination List on Cream */
-.hv-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-5);
+.hv-state-dark {
+  font-size: 0.92rem;
+  color: var(--hv-ink-on-dark-muted);
 }
 
-.hv-section-intro {
-  max-width: 680px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--hv-space-2);
+.hv-state-dark--error {
+  color: var(--hv-status-error-on-dark);
 }
 
-.hv-section-title {
-  font-size: var(--hv-text-section);
-  color: var(--hv-brand-green);
-}
-
-.hv-section-lead {
-  font-size: var(--hv-text-base);
-  color: var(--hv-ink-body);
-}
-
-.hv-editorial-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--hv-border-light);
-}
-
-.hv-editorial-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--hv-space-4);
-  padding: var(--hv-space-5) 0;
-  border-bottom: 1px solid var(--hv-border-light);
-}
-
-.hv-row-left {
-  display: flex;
-  align-items: center;
-  gap: var(--hv-space-4);
-  min-width: 0;
-}
-
-.hv-icon-chip {
-  flex-shrink: 0;
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  background: var(--hv-accent-vermilion);
-  color: var(--hv-ink-on-brand);
-  display: grid;
-  place-items: center;
-  box-shadow: 0 8px 18px rgba(255, 67, 16, 0.22);
-}
-
-.hv-icon-chip--sm {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-}
-
-.hv-row-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.hv-row-title {
-  font-size: clamp(1.3rem, 2.2vw, 1.85rem);
-  color: var(--hv-brand-green);
-  letter-spacing: -0.025em;
-}
-
-.hv-row-tagline {
-  font-size: var(--hv-text-sm);
-  color: var(--hv-ink-secondary);
-}
-
-.hv-row-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--hv-space-3);
-  flex-shrink: 0;
-}
-
-.hv-focus-link {
-  min-height: 40px;
-  padding: 0.4rem 1rem;
-  border-radius: var(--hv-radius-pill);
-  border: 1px solid var(--hv-brand-green);
-  background: transparent;
-  color: var(--hv-brand-green);
-  font-size: var(--hv-text-xs);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.hv-focus-link:hover {
-  background: var(--hv-brand-green);
-  color: var(--hv-ink-on-brand);
-}
-
-.hv-status-pill {
-  flex-shrink: 0;
-  font-size: var(--hv-text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 0.35rem 0.85rem;
-  border-radius: var(--hv-radius-pill);
-  border: 1px solid var(--hv-border-light);
-  background: var(--hv-bg-white);
-  color: var(--hv-ink-muted);
-}
-
-.hv-status-pill--available {
-  border-color: var(--hv-brand-green);
-  color: var(--hv-brand-green);
-}
-
-.hv-status-pill--preview {
-  border-color: var(--hv-accent-vermilion);
-  color: var(--hv-accent-vermilion);
-}
-
-.hv-empty-note {
-  font-size: var(--hv-text-sm);
-  color: var(--hv-ink-muted);
-}
-
-/* Marquee Strip */
-.hv-marquee-wrap {
+/* 8. Full-Bleed Pure White Oversized Uppercase Marquee */
+.hv-big-marquee-band {
   position: relative;
+  width: 100%;
+  background: #ffffff;
   overflow: hidden;
-  padding: var(--hv-space-4) 0;
-  border-top: 1px solid var(--hv-border-light);
-  border-bottom: 1px solid var(--hv-border-light);
+  padding: clamp(2.5rem, 5vw, 4.25rem) 0;
 }
 
-.hv-marquee-wrap::before,
-.hv-marquee-wrap::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: clamp(24px, 5vw, 64px);
-  z-index: 2;
-  pointer-events: none;
-}
-
-.hv-marquee-wrap::before {
-  left: 0;
-  background: linear-gradient(90deg, var(--hv-bg-cream) 0%, rgba(248, 245, 241, 0) 100%);
-}
-
-.hv-marquee-wrap::after {
-  right: 0;
-  background: linear-gradient(270deg, var(--hv-bg-cream) 0%, rgba(248, 245, 241, 0) 100%);
-}
-
-.hv-marquee-track {
+.hv-big-marquee-track {
   display: flex;
   align-items: center;
   width: max-content;
@@ -1104,20 +1349,38 @@ onMounted(() => {
   animation: hv-marquee 30s linear infinite;
 }
 
-.hv-marquee-wrap:hover .hv-marquee-track {
+.hv-big-marquee-band:hover .hv-big-marquee-track {
   animation-play-state: paused;
 }
 
-.hv-marquee-group {
+.hv-big-marquee-track--gentle {
+  animation-duration: 90s;
+}
+
+.hv-big-marquee-group {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: var(--hv-space-5);
-  padding-right: var(--hv-space-5);
+  gap: clamp(2rem, 3.8vw, 3.5rem);
+  padding-right: clamp(2rem, 3.8vw, 3.5rem);
 }
 
-.hv-marquee-track--gentle {
-  animation-duration: 85s;
+.hv-big-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(2rem, 3.8vw, 3.5rem);
+  font-family: var(--hv-font-display);
+  font-size: clamp(2.35rem, 5vw, 4.65rem);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  color: var(--hv-brand-green);
+  white-space: nowrap;
+}
+
+.hv-big-marquee-star {
+  color: var(--hv-brand-green);
+  font-weight: 400;
 }
 
 @keyframes hv-marquee {
@@ -1129,107 +1392,202 @@ onMounted(() => {
   }
 }
 
-.hv-marquee-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--hv-space-5);
-  font-family: var(--hv-font-display);
-  font-size: clamp(1.35rem, 2.8vw, 2.25rem);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  color: var(--hv-brand-green);
-  white-space: nowrap;
+/* 9. Common Questions Accordion (DesignMind #faqs Style) */
+.hv-faq-band {
+  padding: clamp(4rem, 7vw, 6rem) 0 clamp(2.5rem, 5vw, 4rem);
 }
 
-.hv-marquee-star {
-  color: var(--hv-accent-vermilion);
-}
-
-/* Spotlight Card (Mirrors Rounded Dark-Emerald Testimonial Banner) */
-.hv-spotlight {
-  background:
-    radial-gradient(circle at 80% 20%, rgba(0, 184, 101, 0.2), transparent 48%),
-    linear-gradient(155deg, var(--hv-bg-emerald-deep) 0%, var(--hv-bg-emerald-mid) 100%);
-  color: var(--hv-ink-on-dark);
-  border-radius: clamp(22px, 4vw, var(--hv-radius-xl));
-  padding: clamp(1.5rem, 5vw, 4rem);
+.hv-faq-inner {
   display: flex;
   flex-direction: column;
-  gap: var(--hv-space-4);
-  box-shadow: var(--hv-shadow-elevated);
+  align-items: center;
+  gap: clamp(2rem, 3.8vw, 3rem);
 }
 
-.hv-spotlight-mark {
-  font-family: var(--hv-font-editorial);
-  font-size: 4.5rem;
-  line-height: 0.65;
-  color: var(--hv-accent-vermilion);
-}
-
-.hv-spotlight-title {
-  color: var(--hv-ink-on-dark);
-  font-size: clamp(1.85rem, 3.4vw, 2.75rem);
-}
-
-.hv-spotlight-title em {
-  font-family: var(--hv-font-editorial);
-  font-style: italic;
-  font-weight: 400;
-}
-
-.hv-spotlight-body {
-  max-width: 720px;
-  font-size: var(--hv-text-lead);
-  line-height: 1.55;
-  color: var(--hv-ink-on-dark-muted);
-}
-
-.hv-spotlight-meta {
-  font-size: var(--hv-text-xs);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--hv-brand-emerald-bright);
-}
-
-/* Footer */
-.hv-footer {
-  max-width: var(--hv-container-max);
-  margin: 0 auto;
-  padding: var(--hv-space-5) clamp(1rem, 4vw, 1.5rem)
-    max(var(--hv-space-7), env(safe-area-inset-bottom));
-  border-top: 1px solid var(--hv-border-light);
+.hv-faq-list {
+  width: 100%;
+  max-width: 920px;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.hv-faq-item {
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid rgba(26, 26, 26, 0.06);
+  box-shadow: 0 2px 6px rgba(3, 40, 23, 0.03);
+  overflow: hidden;
+}
+
+.hv-faq-trigger {
+  width: 100%;
+  min-height: 62px;
+  padding: 1.1rem 1.6rem;
+  border: none;
+  background: transparent;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--hv-space-3);
+  gap: 1.25rem;
+  text-align: left;
+  font-size: 1.02rem;
+  font-weight: 500;
+  color: var(--hv-ink-primary);
 }
 
-.hv-footer-brand {
-  display: inline-flex;
+.hv-faq-trigger:hover {
+  color: var(--hv-brand-green);
+}
+
+.hv-faq-icon {
+  flex-shrink: 0;
+  color: var(--hv-ink-body);
+  display: grid;
+  place-items: center;
+}
+
+.hv-faq-answer {
+  padding: 0 1.6rem 1.35rem;
+  font-size: 0.94rem;
+  line-height: 1.62;
+  color: var(--hv-ink-secondary);
+}
+
+/* 10. Centered Inset Dark Emerald Bottom CTA Card */
+.hv-cta-band {
+  padding: clamp(1rem, 2.5vw, 2rem) 0 clamp(3rem, 5.5vw, 4.75rem);
+}
+
+.hv-cta-emerald-card {
+  width: 100%;
+  border-radius: clamp(28px, 3.8vw, 48px);
+  background:
+    radial-gradient(circle at 76% 62%, rgba(0, 184, 101, 0.28), transparent 46%),
+    linear-gradient(145deg, #032817 0%, #021f12 100%);
+  padding: clamp(3.5rem, 7vw, 6.25rem) clamp(1.5rem, 4vw, 3rem);
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  text-align: center;
+  gap: 1.75rem;
+  box-shadow: 0 24px 56px rgba(3, 40, 23, 0.16);
 }
 
-.hv-footer-note {
-  font-size: var(--hv-text-sm);
+.hv-cta-title {
+  max-width: 700px;
+  color: #ffffff;
+  font-size: clamp(1.85rem, 3.4vw, 3.1rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+/* 11. Minimal 2-Column Editorial Footer */
+.hv-footer-band {
+  width: 100%;
+  background: linear-gradient(180deg, var(--hv-bg-cream) 0%, #ffffff 100%);
+  padding: 1.5rem 0 max(3.5rem, env(safe-area-inset-bottom));
+}
+
+.hv-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2.5rem;
+}
+
+.hv-footer-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 440px;
+}
+
+.hv-footer-wordmark {
+  font-size: 1.7rem;
+}
+
+.hv-footer-tagline {
+  font-size: 0.92rem;
+  color: var(--hv-brand-green);
+  font-weight: 500;
+}
+
+.hv-footer-copy {
+  font-size: 0.82rem;
   color: var(--hv-ink-muted);
 }
 
-/* Mobile GPU Scroll Optimization: remove per-frame backdrop blur & skip offscreen layout/paint */
-.hv-emerald-band,
-.hv-section,
-.hv-spotlight {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 520px;
+.hv-footer-cols {
+  display: flex;
+  gap: clamp(2.5rem, 6vw, 6.5rem);
 }
 
-.hv-world-section,
-.hv-emerald-band,
-.hv-section,
-.hv-spotlight {
-  scroll-margin-top: 5.25rem;
+.hv-footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.hv-footer-col a {
+  color: var(--hv-ink-primary);
+  font-size: 0.94rem;
+  font-weight: 500;
+}
+
+.hv-footer-col a:hover {
+  color: var(--hv-brand-green);
+}
+
+/* Scroll & GPU Optimization */
+.hv-benefits-band,
+.hv-inset-band,
+.hv-dark-compare-band,
+.hv-faq-band,
+.hv-cta-band {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
+
+.hv-dark-world-band,
+.hv-benefits-band,
+.hv-inset-band,
+.hv-dark-compare-band,
+.hv-faq-band {
+  scroll-margin-top: 5rem;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1120px) {
+  .hv-benefits-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .hv-nav-links,
+  .hv-nav-tag {
+    display: none;
+  }
+
+  .hv-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: auto;
+    gap: 2rem;
+  }
+
+  .hv-hero-visual {
+    width: 100%;
+    max-width: min(360px, 82vw);
+    margin: 0 auto;
+  }
+
+  .hv-compare-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px), (hover: none) and (pointer: coarse) {
@@ -1239,109 +1597,50 @@ onMounted(() => {
     -webkit-backdrop-filter: none;
   }
 
-  .hv-card-glass {
-    background: rgba(9, 54, 34, 0.88);
+  .hv-compare-card--glass {
+    background: rgba(11, 56, 36, 0.88);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-  }
-
-  .hv-emerald-band,
-  .hv-spotlight {
-    box-shadow: 0 12px 28px rgba(3, 40, 23, 0.14);
-  }
-}
-
-/* Responsive Breakpoints (Tablets, Phones & Compact Screens) */
-@media (max-width: 960px) {
-  .hv-nav-links,
-  .hv-nav-tag {
-    display: none;
-  }
-
-  .hv-hero {
-    grid-template-columns: 1fr;
-    gap: var(--hv-space-5);
-  }
-
-  .hv-hero-visual {
-    width: 100%;
-    max-width: min(330px, 78vw);
-    margin: 0 auto;
-  }
-
-  .hv-editorial-row {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }
 
 @media (max-width: 640px) {
   .hv-nav {
-    padding: 0.78rem max(1rem, env(safe-area-inset-left)) 0.78rem
-      max(1rem, env(safe-area-inset-right));
-    gap: 0.65rem;
-  }
-
-  .hv-nav :deep(.hv-brand-mark) {
-    width: 30px;
-    height: 30px;
+    padding: 0.85rem max(1rem, env(safe-area-inset-right)) 0.85rem
+      max(1rem, env(safe-area-inset-left));
   }
 
   .hv-nav-cta {
     min-height: 40px;
-    padding: 0.5rem 0.95rem;
-    font-size: 0.84rem;
+    padding: 0.48rem 1rem;
+    font-size: 0.85rem;
   }
 
-  .hv-hero-ctas {
-    flex-direction: column;
-    align-items: stretch;
-    width: 100%;
-    gap: 0.7rem;
+  .hv-benefits-grid {
+    grid-template-columns: 1fr;
+    gap: 2rem;
   }
 
-  .hv-hero-ctas .hv-pill-btn {
-    width: 100%;
-    min-height: 48px;
-    padding: 0.75rem 1.25rem;
-    font-size: 0.94rem;
+  .hv-loved-pill {
+    position: static;
+    width: fit-content;
   }
 
-  .hv-toggle-btn {
-    border-radius: 18px;
-    padding: 0.7rem 0.95rem;
-    line-height: 1.35;
+  .hv-faq-trigger {
+    padding: 1rem 1.15rem;
+    font-size: 0.95rem;
   }
 
-  .hv-row-actions {
-    width: 100%;
-    flex-wrap: wrap;
-    padding-left: 3.85rem;
+  .hv-faq-answer {
+    padding: 0 1.15rem 1.15rem;
   }
 
-  .hv-footer {
-    flex-direction: column;
-    align-items: flex-start;
+  .hv-footer-cols {
+    gap: 2.5rem;
   }
 }
 
-@media (max-width: 420px) {
-  .hv-nav :deep(.hv-brand-mark) {
-    width: 28px;
-    height: 28px;
-  }
-
-  .hv-nav-cta {
-    padding: 0.46rem 0.85rem;
-    font-size: 0.8rem;
-  }
-
-  .hv-row-actions {
-    padding-left: 0;
-  }
-}
-
-@media (max-width: 350px) {
+@media (max-width: 360px) {
   .hv-nav-cta-extra {
     display: none;
   }

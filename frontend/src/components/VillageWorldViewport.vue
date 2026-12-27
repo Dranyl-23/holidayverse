@@ -44,6 +44,7 @@ import MemoryLaneOverlay from '@/features/memories/MemoryLaneOverlay.vue';
 
 const props = defineProps<{
   focusedLandmark: DestinationId;
+  heroMode?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -733,6 +734,7 @@ onBeforeUnmount(() => {
     ref="worldFrameRef"
     class="hv-world-frame"
     :class="{
+      'hv-world-frame--hero': heroMode,
       'hv-world-frame--expanded': isExpanded,
       'hv-world-frame--mobile-landscape': isCssLandscapeRotated,
       'hv-world-frame--compact-landscape': isCompactLandscape,
@@ -1212,12 +1214,31 @@ onBeforeUnmount(() => {
 .hv-world-frame {
   position: relative;
   width: 100%;
-  height: clamp(540px, 74vh, 720px);
-  border-radius: var(--hv-radius-xl);
+  height: clamp(520px, 72vh, 720px);
+  border-radius: 30px;
   overflow: hidden;
   background: var(--hv-bg-emerald-deep);
-  box-shadow: var(--hv-shadow-elevated);
-  border: 1px solid var(--hv-border-on-dark);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.hv-world-frame--hero {
+  height: calc(100dvh - var(--hv-nav-h, 58px));
+  min-height: 520px;
+  max-height: 1020px;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.hv-world-frame--hero .hv-hud-top-stack {
+  top: 1.15rem;
+  left: clamp(1rem, 2.6vw, 2.25rem);
+  right: clamp(1rem, 2.6vw, 2.25rem);
+}
+
+.hv-world-frame--hero .hv-hud-bottom-wrap {
+  bottom: 1.35rem;
 }
 
 .hv-canvas-host {
@@ -1952,10 +1973,21 @@ onBeforeUnmount(() => {
     height: clamp(500px, 72dvh, 660px);
   }
 
-  .hv-hud-top-stack {
+  .hv-world-frame--hero {
+    height: calc(100dvh - 54px);
+    min-height: 480px;
+    max-height: 780px;
+  }
+
+  .hv-hud-top-stack,
+  .hv-world-frame--hero .hv-hud-top-stack {
     top: 0.75rem;
     left: 0.75rem;
     right: 0.75rem;
+  }
+
+  .hv-world-frame--hero .hv-hud-bottom-wrap {
+    bottom: 0.9rem;
   }
 
   .hv-hud-title-copy span {
